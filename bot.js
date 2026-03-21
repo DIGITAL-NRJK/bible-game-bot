@@ -1,5 +1,8 @@
 // ============================================
-// BIBLE GAME BOT — Menu /bible + niveaux + texte biblique + mémorisation
+// BIBLE GAME BOT — UX améliorée
+// Countdown, feedback temps réel, joueur rapide,
+// barre progression, DM résumé, bouton rejouer,
+// anti-spam, timeout duel
 // ============================================
 
 const { Bot, InlineKeyboard } = require("grammy");
@@ -12,24 +15,36 @@ const { verifierCouvrefeu } = require("./couvre-feu.js");
 
 const bot = new Bot(process.env.BOT_TOKEN);
 
-// Noms affichés pour chaque niveau
 const NOMS_NIVEAUX = { 1: "🟢 Facile", 2: "🟡 Intermédiaire", 3: "🔴 Difficile", boss: "👑 Boss" };
 const NOMS_MODES = { qcm: "📝 QCM", devinette: "🔎 Devinette", memorisation: "🧠 Mémorisation" };
 
-// ============================================
-// Formater le texte biblique après une réponse
-// ============================================
-function formatTexteApresReponse(question) {
+function formatTexte(question) {
   let msg = "";
-  if (question.texte_contexte) {
-    msg += `\n📖 ${question.reference_biblique || ""} (LSG)\n« ${question.texte_contexte} »`;
-  } else if (question.reference_biblique) {
-    msg += `\n📖 ${question.reference_biblique}`;
-  }
-  if (question.lien_bible) {
-    msg += `\n🔗 Lire en S21 : ${question.lien_bible}`;
-  }
+  if (question.texte_contexte) msg += `\n📖 ${question.reference_biblique || ""}\n« ${question.texte_contexte} »`;
+  else if (question.reference_biblique) msg += `\n📖 ${question.reference_biblique}`;
+  if (question.lien_bible) msg += `\n🔗 Lire en S21 : ${question.lien_bible}`;
   return msg;
+}
+
+// Envoyer un résumé en DM à chaque participant
+async function envoyerResumeDM(classement, typeJeu, niveau) {
+  const nomMode = NOMS_MODES[typeJeu] || typeJeu;
+  const nomNiv = NOMS_NIVEAUX[niveau] || NOMS_NIVEAUX[parseInt(niveau)] || "";
+
+  for (let i = 0; i < classement.length; i++) {
+    const e = classement[i];
+    const rang = i + 1;
+    const pct = e.total > 0 ? Math.round((e.bonnes / e.total) * 100) : 0;
+    const scoreTotalBDD = e.joueur ? await db.getScore(e.joueur.id, null) : null;
+
+    let msg = `📊 Résumé de ta partie\n\n`;
+    msg += `${nomMode} ${nomNiv}\n`;
+    msg += `🏅 Position : ${rang}/${classement.length}\n`;
+    msg += `⭐ Points gagnés : ${e.points}\n`;
+    msg += `✅ Bonnes réponses : ${e.bonnes}/${e.total} (${pct}%)\n`;
+
+    try { await bot.api.sendMessage(e.idTelegram, msg); } catch (err) { /* Le joueur n'a pas démarré le bot en DM */ }
+  }
 }
 
 // ============================================
@@ -37,42 +52,38 @@ function formatTexteApresReponse(question) {
 // ============================================
 bot.command("bible", async (ctx) => {
   if (ctx.chat.type === "private") { await ctx.reply("Ce bot fonctionne dans les groupes !"); return; }
+
+  // Anti-spam
+  const spam = engine.verifierAntiSpam(ctx.chat.id);
+  if (!spam.ok) { await ctx.reply(`⏳ Attends ${spam.reste}s avant de relancer une partie.`); return; }
+
   const groupe = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
   if (!groupe) return;
   const cf = verifierCouvrefeu(groupe);
   if (!cf.autorise) { await ctx.reply(cf.message); return; }
-  if (engine.aPartieActive(ctx.chat.id) || duels.aDuelEnCours(ctx.chat.id)) {
-    await ctx.reply("⚠️ Une partie est déjà en cours !"); return;
-  }
+  if (engine.aPartieActive(ctx.chat.id) || duels.aDuelEnCours(ctx.chat.id)) { await ctx.reply("⚠️ Une partie est déjà en cours !"); return; }
 
-  const clavier = new InlineKeyboard()
+  const kb = new InlineKeyboard()
     .text("📝 QCM", "mode|qcm").text("🔎 Devinette", "mode|devinette").row()
     .text("🧠 Mémorisation", "mode|memorisation").text("🎲 Duel aléatoire", "mode|duel_random");
 
-  await ctx.reply("📖 Choisis un mode de jeu :", { reply_markup: clavier });
+  await ctx.reply("📖 Choisis un mode de jeu :", { reply_markup: kb });
 });
 
 // ============================================
-// Commandes utilitaires (avant callback_query)
+// Commandes utilitaires
 // ============================================
 
 bot.command("start", async (ctx) => {
-  await ctx.reply("👋 Bienvenue !\n\nTape /bible pour jouer.\n\n/profil — Ton profil\n/classement — Top 10\n/help — Aide");
+  await ctx.reply("👋 Bienvenue !\nTape /bible pour jouer.\n/profil · /classement · /help");
 });
 
 bot.command("help", async (ctx) => {
   await ctx.reply(
-    "📖 Aide\n\nTape /bible → choisis un mode → choisis un niveau → joue !\n\n" +
-    "🎮 Modes :\n" +
-    "  QCM — 5 questions à boutons\n" +
-    "  Devinette — Indices progressifs, tape le nom\n" +
-    "  Mémorisation — Verset à trous, tape les mots\n" +
-    "  Duel — Affronte un joueur en 3 questions\n\n" +
-    "📊 Niveaux :\n" +
-    "  🟢 Facile | 🟡 Intermédiaire | 🔴 Difficile | 👑 Boss\n" +
-    "  Boss = questions dures + timer réduit !\n\n" +
-    "📖 Après chaque question, le texte biblique s'affiche\n" +
-    "avec un lien pour lire en version Segond 21."
+    "📖 Aide\n\n/bible → mode → niveau → lobby 15s → partie !\n\n" +
+    "🎮 QCM · Devinette · Mémorisation · Duel\n" +
+    "📊 🟢 Facile · 🟡 Moyen · 🔴 Difficile · 👑 Boss\n\n" +
+    "Le Boss = questions dures + timer réduit à 8s !"
   );
 });
 
@@ -85,14 +96,14 @@ bot.command("profil", async (ctx) => {
   const pr = await duels.getProgression(j.id, g.id);
   const pts = sc ? sc.points_totaux : 0;
   const prec = sc && sc.total_reponses > 0 ? Math.round((sc.bonnes_reponses / sc.total_reponses) * 100) : 0;
-  let msg = `👤 ${ctx.from.first_name}\n\n${db.getTitre(pts)}\n🏆 ${pts} pts\n`;
-  if (sc) msg += `✅ ${sc.bonnes_reponses}/${sc.total_reponses} (${prec}%)\n`;
-  if (pr) msg += `\n⚔️ Duels : ${pr.duels_gagnes}W / ${pr.duels_perdus}L\n🔥 Série : ${pr.streak_actuelle} (record : ${pr.meilleure_streak})`;
+  let msg = `👤 ${ctx.from.first_name}\n\n${db.getTitre(pts)}\n🏆 ${pts} pts`;
+  if (sc) msg += ` · ${prec}% de réussite`;
+  if (pr) msg += `\n⚔️ ${pr.duels_gagnes}W/${pr.duels_perdus}L · 🔥 Série ${pr.streak_actuelle} (max ${pr.meilleure_streak})`;
   await ctx.reply(msg);
 });
 
 bot.command("score", async (ctx) => {
-  if (ctx.chat.type === "private") { await ctx.reply("Dans un groupe !"); return; }
+  if (ctx.chat.type === "private") return;
   const j = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
   const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title || "Groupe");
   if (!j || !g) return;
@@ -102,11 +113,11 @@ bot.command("score", async (ctx) => {
 });
 
 bot.command("classement", async (ctx) => {
-  if (ctx.chat.type === "private") { await ctx.reply("Dans un groupe !"); return; }
+  if (ctx.chat.type === "private") return;
   const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title || "Groupe");
   if (!g) return;
   const cl = await db.getClassement(g.id);
-  if (cl.length === 0) { await ctx.reply("Personne n'a joué ! Tape /bible."); return; }
+  if (cl.length === 0) { await ctx.reply("Personne n'a joué !"); return; }
   const med = ["🥇", "🥈", "🥉"];
   let msg = `🏆 Classement\n\n`;
   cl.forEach((e, i) => { msg += `${med[i] || `${i + 1}.`} ${e.pseudo} — ${e.points} pts\n`; });
@@ -115,16 +126,10 @@ bot.command("classement", async (ctx) => {
 
 bot.command("config", async (ctx) => {
   if (ctx.chat.type === "private") return;
-  try {
-    const m = await bot.api.getChatMember(ctx.chat.id, ctx.from.id);
-    if (!["creator", "administrator"].includes(m.status)) { await ctx.reply("⚠️ Admins uniquement."); return; }
-  } catch (e) { return; }
+  try { const m = await bot.api.getChatMember(ctx.chat.id, ctx.from.id); if (!["creator", "administrator"].includes(m.status)) { await ctx.reply("⚠️ Admins."); return; } } catch (e) { return; }
   const args = ctx.message.text.split(" ").slice(1);
   const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
-  if (args.length < 2) {
-    await ctx.reply(`⚙️ ${g.heure_ouverture || "06:00"} — ${g.heure_fermeture || "22:00"} (${g.fuseau_horaire || "Africa/Douala"})\n/config HH:MM HH:MM\n/config fuseau Africa/Lagos`);
-    return;
-  }
+  if (args.length < 2) { await ctx.reply(`⚙️ ${g.heure_ouverture || "06:00"} — ${g.heure_fermeture || "22:00"} (${g.fuseau_horaire || "Africa/Douala"})\n/config HH:MM HH:MM · /config fuseau Zone`); return; }
   if (args[0] === "fuseau") { await db.supabase.from("groupes").update({ fuseau_horaire: args[1] }).eq("id_telegram", ctx.chat.id); await ctx.reply(`✅ ${args[1]}`); return; }
   const fmt = /^\d{2}:\d{2}$/;
   if (!fmt.test(args[0]) || !fmt.test(args[1])) { await ctx.reply("❌ /config 18:00 21:00"); return; }
@@ -133,7 +138,7 @@ bot.command("config", async (ctx) => {
 });
 
 bot.command("duel", async (ctx) => {
-  if (ctx.chat.type === "private") { await ctx.reply("Dans un groupe !"); return; }
+  if (ctx.chat.type === "private") return;
   const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
   const j1 = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
   if (!g || !j1) return;
@@ -144,7 +149,7 @@ bot.command("duel", async (ctx) => {
   let j2 = null;
   if (args.length === 0 || args[0] === "random") {
     j2 = await duels.trouverAdversaire(g.id, j1.id);
-    if (!j2) { await ctx.reply("😕 Aucun adversaire. D'autres doivent jouer !"); return; }
+    if (!j2) { await ctx.reply("😕 Aucun adversaire."); return; }
   } else {
     const ent = (ctx.message.entities || []).find((e) => e.type === "text_mention");
     if (ent) j2 = await db.trouverOuCreerJoueur(ent.user.id, ent.user.first_name);
@@ -154,7 +159,7 @@ bot.command("duel", async (ctx) => {
   const res = await duels.creerDuel(g, j1, j2, 10);
   if (res.erreur) { await ctx.reply(`❌ ${res.erreur}`); return; }
   const kb = new InlineKeyboard().text("⚔️ Accepter", `da|${res.duel.id}`).text("🚫 Refuser", `dr|${res.duel.id}`);
-  await ctx.reply(`⚔️ ${j1.pseudo} défie ${j2.pseudo} !\n💰 10 pts | 📝 3 questions\n\n${j2.pseudo}, tu acceptes ?`, { reply_markup: kb });
+  await ctx.reply(`⚔️ ${j1.pseudo} défie ${j2.pseudo} !\n💰 10 pts · ⏱️ 15s/question\n\n${j2.pseudo}, tu acceptes ?`, { reply_markup: kb });
 });
 
 // ============================================
@@ -162,13 +167,31 @@ bot.command("duel", async (ctx) => {
 // ============================================
 
 bot.on("callback_query:data", async (ctx) => {
-  const d = ctx.callbackQuery.data;
+  let d = ctx.callbackQuery.data;
 
-  // ========== ÉTAPE 1 : Choix du mode ==========
+  // === REJOUER (redirige vers level) ===
+  if (d.startsWith("rejouer|")) {
+    const [_, mode, niveau] = d.split("|");
+    d = `level|${mode}|${niveau}`;
+  }
+
+  // === RETOUR MENU ===
+  if (d === "retour_menu") {
+    if (engine.aPartieActive(ctx.chat.id) || duels.aDuelEnCours(ctx.chat.id)) {
+      await ctx.answerCallbackQuery({ text: "Partie en cours !" }); return;
+    }
+    await ctx.answerCallbackQuery();
+    const kb = new InlineKeyboard()
+      .text("📝 QCM", "mode|qcm").text("🔎 Devinette", "mode|devinette").row()
+      .text("🧠 Mémorisation", "mode|memorisation").text("🎲 Duel aléatoire", "mode|duel_random");
+    await ctx.editMessageText("📖 Choisis un mode de jeu :", { reply_markup: kb });
+    return;
+  }
+
+  // === MODE ===
   if (d.startsWith("mode|")) {
     const mode = d.split("|")[1];
 
-    // Duel aléatoire → pas de niveau, directement
     if (mode === "duel_random") {
       const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
       const j1 = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
@@ -179,117 +202,128 @@ bot.on("callback_query:data", async (ctx) => {
       const res = await duels.creerDuel(g, j1, j2, 10);
       if (res.erreur) { await ctx.editMessageText(`❌ ${res.erreur}`); return; }
       const kb = new InlineKeyboard().text("⚔️ Accepter", `da|${res.duel.id}`).text("🚫 Refuser", `dr|${res.duel.id}`);
-      await ctx.editMessageText(`⚔️ ${j1.pseudo} défie ${j2.pseudo} !\n💰 10 pts\n\n${j2.pseudo}, tu acceptes ?`, { reply_markup: kb });
+      await ctx.editMessageText(`⚔️ ${j1.pseudo} défie ${j2.pseudo} !\n💰 10 pts · ⏱️ 15s/question\n\n${j2.pseudo}, tu acceptes ?`, { reply_markup: kb });
       return;
     }
 
-    // Autres modes → afficher le choix de niveau
     await ctx.answerCallbackQuery();
-    const nomMode = NOMS_MODES[mode] || mode;
+    const nm = NOMS_MODES[mode] || mode;
     const kb = new InlineKeyboard()
       .text("🟢 Facile", `level|${mode}|1`).text("🟡 Moyen", `level|${mode}|2`).row()
       .text("🔴 Difficile", `level|${mode}|3`).text("👑 Boss", `level|${mode}|boss`);
-    await ctx.editMessageText(`${nomMode} — Choisis le niveau :`, { reply_markup: kb });
+    await ctx.editMessageText(`${nm} — Choisis le niveau :`, { reply_markup: kb });
     return;
   }
 
-  // ========== ÉTAPE 2 : Choix du niveau → ouvre le lobby ==========
+  // === NIVEAU → LOBBY ===
   if (d.startsWith("level|")) {
-    const [_, mode, niveau] = d.split("|");
+    const parts = d.split("|");
+    const mode = parts[1], niveau = parts[2];
     const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
     const j = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
     if (!g || !j) return;
-
     if (engine.aPartieActive(ctx.chat.id)) { await ctx.answerCallbackQuery({ text: "Partie en cours !" }); return; }
     await ctx.answerCallbackQuery({ text: "Lobby ouvert !" });
 
-    const nomMode = NOMS_MODES[mode] || mode;
-    const nomNiveau = NOMS_NIVEAUX[niveau] || NOMS_NIVEAUX[parseInt(niveau)] || niveau;
+    const nm = NOMS_MODES[mode] || mode;
+    const nn = NOMS_NIVEAUX[niveau] || NOMS_NIVEAUX[parseInt(niveau)] || "";
+    const timerSec = engine.getTimerAffichage(niveau);
 
-    // Créer le lobby
+    // Créer le lobby avec countdown
     engine.creerLobby(ctx.chat.id, g, mode, niveau, j,
-      // Lobby fermé → lancer la partie selon le mode
+      // Countdown callback
+      (texte, nbJoueurs) => {
+        bot.api.sendMessage(ctx.chat.id, `${texte} (${nbJoueurs} joueur${nbJoueurs > 1 ? "s" : ""})`).catch(() => {});
+      },
+      // Lobby fermé → lancer
       async (participants) => {
         const noms = participants.map((p) => p.pseudo).join(", ");
-        const participantsMap = new Map(participants.map((p) => [p.joueur.id_telegram, p]));
+        const pMap = new Map(participants.map((p) => [p.joueur.id_telegram, p]));
 
-        await bot.api.sendMessage(ctx.chat.id, `🚀 C'est parti ! ${participants.length} joueur(s) : ${noms}`);
+        await bot.api.sendMessage(ctx.chat.id, `🚀 ${participants.length} joueur${participants.length > 1 ? "s" : ""} : ${noms}\n⏱️ ${timerSec}s par question · C'est parti !`);
 
         if (mode === "qcm") {
-          await engine.lancerPartieQCM(ctx.chat.id, g, participantsMap, niveau,
-            (q, num, total) => {
+          await engine.lancerPartieQCM(ctx.chat.id, g, pMap, niveau,
+            // Envoyer question
+            (q, num, total, timer) => {
               const kb = new InlineKeyboard();
               q.options.forEach((o, i) => { kb.text(o, `qr|${i}`); if (i % 2 === 1) kb.row(); });
-              bot.api.sendMessage(ctx.chat.id, `⭐${q.difficulte || 1} Question ${num}/${total}\n❓ ${q.contenu}`, { reply_markup: kb });
+              const barre = engine.barreProgression(num, total);
+              bot.api.sendMessage(ctx.chat.id, `${barre} ⏱️${timer}s\n\n❓ ${q.contenu}`, { reply_markup: kb });
             },
-            (q) => {
-              let msg = `✅ Réponse : ${q.reponse_correcte}`;
-              msg += formatTexteApresReponse(q);
+            // Résultat entre questions
+            (q, rapide, nbRepondu) => {
+              let msg = `✅ ${q.reponse_correcte}`;
+              if (rapide) msg += `\n⚡ Le plus rapide : ${rapide.pseudo} (${(rapide.tempsMs / 1000).toFixed(1)}s, +${rapide.points})`;
+              msg += formatTexte(q);
               bot.api.sendMessage(ctx.chat.id, msg);
             },
-            (classement) => envoyerClassementFin(ctx.chat.id, classement)
+            // Fin de partie
+            (classement, erreur, typeJeu, niv) => envoyerFinPartie(ctx.chat.id, classement, erreur, typeJeu, niv)
           );
         }
 
         if (mode === "devinette") {
-          await engine.lancerPartieDevinette(ctx.chat.id, g, participantsMap, niveau,
+          await engine.lancerPartieDevinette(ctx.chat.id, g, pMap, niveau,
             (texte) => { bot.api.sendMessage(ctx.chat.id, texte).catch(() => {}); },
             (q, gagnant) => {
               let msg = `⏰ Personne n'a trouvé ! C'était : ${q.reponse_correcte}`;
-              msg += formatTexteApresReponse(q);
+              msg += formatTexte(q);
               bot.api.sendMessage(ctx.chat.id, msg);
             },
-            (classement) => envoyerClassementFin(ctx.chat.id, classement)
+            (classement, erreur, typeJeu, niv) => envoyerFinPartie(ctx.chat.id, classement, erreur, typeJeu, niv)
           );
         }
 
         if (mode === "memorisation") {
-          await engine.lancerPartieMemo(ctx.chat.id, g, participantsMap, niveau,
-            (q, versetATrous, num, total, nbMots) => {
-              bot.api.sendMessage(ctx.chat.id,
-                `🧠 Verset ${num}/${total} (${nbMots} mot${nbMots > 1 ? "s" : ""} à trouver)\n📖 ${q.reference_biblique || ""}\n\n${versetATrous}\n\n💬 Tapez les mots manquants !`
-              );
+          await engine.lancerPartieMemo(ctx.chat.id, g, pMap, niveau,
+            (q, versetATrous, num, total, nbMots, timer) => {
+              const barre = engine.barreProgression(num, total);
+              bot.api.sendMessage(ctx.chat.id, `🧠 ${barre} ⏱️${timer}s\n📖 ${q.reference_biblique || ""}\n\n${versetATrous}\n\n💬 ${nbMots} mot${nbMots > 1 ? "s" : ""} à trouver !`);
             },
             (q, gagnant) => {
               let msg = `⏰ Réponse : ${q.reponse_correcte.split(",").join(", ")}`;
-              msg += formatTexteApresReponse(q);
+              msg += formatTexte(q);
               bot.api.sendMessage(ctx.chat.id, msg);
             },
-            (classement) => envoyerClassementFin(ctx.chat.id, classement)
+            (classement, erreur, typeJeu, niv) => envoyerFinPartie(ctx.chat.id, classement, erreur, typeJeu, niv)
           );
         }
       },
+      // Pas assez de joueurs
       () => { bot.api.sendMessage(ctx.chat.id, "😕 Personne ne s'est inscrit."); }
     );
 
     const kb = new InlineKeyboard().text("✋ Participer", "lobby|join");
-    await ctx.editMessageText(
-      `${nomMode} ${nomNiveau}\n\n✋ Participants (1) : ${j.pseudo}\n\n⏱️ 15 secondes pour rejoindre...`,
-      { reply_markup: kb }
-    );
+    // Éditer ou envoyer un nouveau message
+    try {
+      await ctx.editMessageText(`${nm} ${nn}\n\n✋ ${j.pseudo}\n\n⏱️ 15s pour rejoindre...`, { reply_markup: kb });
+    } catch (e) {
+      await bot.api.sendMessage(ctx.chat.id, `${nm} ${nn}\n\n✋ ${j.pseudo}\n\n⏱️ 15s pour rejoindre...`, { reply_markup: kb });
+    }
     return;
   }
 
-  // ========== LOBBY : rejoindre ==========
+  // === LOBBY JOIN ===
   if (d === "lobby|join") {
     const j = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
     if (!j) return;
     const res = engine.rejoindrePartie(ctx.chat.id, ctx.from.id, j);
     if (!res.inscrit) { await ctx.answerCallbackQuery({ text: res.raison }); return; }
-    await ctx.answerCallbackQuery({ text: `✅ Inscrit (${res.total})` });
+    await ctx.answerCallbackQuery({ text: `✅ (${res.total} joueurs)` });
 
     const p = engine.getPartieActive(ctx.chat.id);
     if (p && p.phase === "lobby") {
       const noms = Array.from(p.participants.values()).map((x) => x.pseudo).join(", ");
-      const nomMode = NOMS_MODES[p.typeJeu] || p.typeJeu;
-      const nomNiv = NOMS_NIVEAUX[p.niveau] || NOMS_NIVEAUX[parseInt(p.niveau)] || "";
+      const nm = NOMS_MODES[p.typeJeu] || p.typeJeu;
+      const nn = NOMS_NIVEAUX[p.niveau] || NOMS_NIVEAUX[parseInt(p.niveau)] || "";
       const kb = new InlineKeyboard().text("✋ Participer", "lobby|join");
-      try { await ctx.editMessageText(`${nomMode} ${nomNiv}\n\n✋ Participants (${p.participants.size}) : ${noms}\n\n⏱️ Inscriptions en cours...`, { reply_markup: kb }); } catch (e) {}
+      try { await ctx.editMessageText(`${nm} ${nn}\n\n✋ (${p.participants.size}) ${noms}\n\n⏱️ Inscriptions...`, { reply_markup: kb }); } catch (e) {}
     }
     return;
   }
 
-  // ========== QCM : réponse ==========
+  // === QCM RÉPONSE ===
   if (d.startsWith("qr|")) {
     const idx = d.split("|")[1];
     const res = engine.traiterReponseQCM(ctx.chat.id, ctx.from.id, idx);
@@ -298,13 +332,17 @@ bot.on("callback_query:data", async (ctx) => {
     if (res.dejaRepondu) { await ctx.answerCallbackQuery({ text: "Déjà répondu !" }); return; }
 
     const ts = (res.tempsMs / 1000).toFixed(1);
-    await ctx.answerCallbackQuery({ text: res.estCorrecte ? `✅ +${res.points} (${ts}s)` : `❌ ${res.bonneReponse}` });
+    // Feedback avec compteur temps réel
+    const feedback = res.estCorrecte
+      ? `✅ +${res.points} (${ts}s) · ${res.nbRepondu}/${res.nbTotal} ont répondu`
+      : `❌ C'était ${res.bonneReponse}`;
+    await ctx.answerCallbackQuery({ text: feedback });
 
     if (res.tousRepondu) engine.avancerSiTousRepondu(ctx.chat.id);
     return;
   }
 
-  // ========== DUEL : accepter ==========
+  // === DUEL ACCEPTER ===
   if (d.startsWith("da|")) {
     const id = d.split("|")[1];
     const res = await duels.accepterDuel(id);
@@ -313,11 +351,16 @@ bot.on("callback_query:data", async (ctx) => {
     const q = res.premiereQuestion;
     const kb = new InlineKeyboard();
     q.options.forEach((o, i) => { kb.text(o, `dp|${i}`); if (i % 2 === 1) kb.row(); });
-    await ctx.editMessageText(`⚔️ ${res.joueur1.pseudo} vs ${res.joueur2.pseudo}\n\nQ1/${res.totalQuestions} : ${q.contenu}`, { reply_markup: kb });
+    await ctx.editMessageText(`⚔️ ${res.joueur1.pseudo} vs ${res.joueur2.pseudo}\n⏱️ 15s/question\n\nQ1/${res.totalQuestions} : ${q.contenu}`, { reply_markup: kb });
+
+    // Démarrer le timer auto pour cette question
+    duels.demarrerTimerQuestion(ctx.chat.id, async () => {
+      await avancerDuelAuto(ctx.chat.id);
+    });
     return;
   }
 
-  // ========== DUEL : refuser ==========
+  // === DUEL REFUSER ===
   if (d.startsWith("dr|")) {
     const id = d.split("|")[1];
     const res = await duels.refuserDuel(id);
@@ -327,7 +370,7 @@ bot.on("callback_query:data", async (ctx) => {
     return;
   }
 
-  // ========== DUEL : réponse ==========
+  // === DUEL RÉPONSE ===
   if (d.startsWith("dp|")) {
     const idx = d.split("|")[1];
     const res = duels.traiterReponseDuel(ctx.chat.id, ctx.from.id, idx);
@@ -337,26 +380,67 @@ bot.on("callback_query:data", async (ctx) => {
     await ctx.answerCallbackQuery({ text: res.estCorrecte ? `✅ +${res.points}` : "❌" });
 
     if (res.tousRepondu) {
-      const suite = duels.questionSuivanteDuel(ctx.chat.id);
-      if (suite) {
-        const q = suite.question;
-        const kb = new InlineKeyboard();
-        q.options.forEach((o, i) => { kb.text(o, `dp|${i}`); if (i % 2 === 1) kb.row(); });
-        await bot.api.sendMessage(ctx.chat.id, `Q${suite.numero}/${suite.total} : ${q.contenu}`, { reply_markup: kb });
-      } else {
-        const fin = await duels.terminerDuel(ctx.chat.id);
-        if (!fin) return;
-        let msg = `⚔️ FIN !\n\n${fin.joueur1.pseudo} : ${fin.joueur1.score.points} pts\n${fin.joueur2.pseudo} : ${fin.joueur2.score.points} pts\n\n`;
-        msg += fin.egalite ? "🤝 Égalité !" : `🏆 ${fin.gagnant.pseudo} gagne ${fin.mise} pts !`;
-        await bot.api.sendMessage(ctx.chat.id, msg);
-      }
+      await avancerDuelAuto(ctx.chat.id);
     }
     return;
   }
 });
 
+// Avancer le duel (question suivante ou fin)
+async function avancerDuelAuto(chatId) {
+  const suite = duels.questionSuivanteDuel(chatId);
+  if (suite) {
+    const q = suite.question;
+    const kb = new InlineKeyboard();
+    q.options.forEach((o, i) => { kb.text(o, `dp|${i}`); if (i % 2 === 1) kb.row(); });
+    await bot.api.sendMessage(chatId, `Q${suite.numero}/${suite.total} ⏱️15s\n❓ ${q.contenu}`, { reply_markup: kb });
+
+    duels.demarrerTimerQuestion(chatId, async () => {
+      await avancerDuelAuto(chatId);
+    });
+  } else {
+    const fin = await duels.terminerDuel(chatId);
+    if (!fin) return;
+    let msg = `⚔️ FIN !\n\n${fin.joueur1.pseudo} : ${fin.joueur1.score.points} pts (${fin.joueur1.score.bonnes}/3)\n${fin.joueur2.pseudo} : ${fin.joueur2.score.points} pts (${fin.joueur2.score.bonnes}/3)\n\n`;
+    msg += fin.egalite ? "🤝 Égalité !" : `🏆 ${fin.gagnant.pseudo} gagne ${fin.mise} pts !`;
+    const kb = new InlineKeyboard().text("🎲 Revanche", "mode|duel_random");
+    await bot.api.sendMessage(chatId, msg, { reply_markup: kb });
+  }
+}
+
+// Fin de partie avec classement + bouton rejouer + DM
+async function envoyerFinPartie(chatId, classement, erreur, typeJeu, niveau) {
+  if (!classement) {
+    bot.api.sendMessage(chatId, `❌ ${erreur || "Erreur inconnue."}`);
+    return;
+  }
+
+  const med = ["🥇", "🥈", "🥉"];
+  let msg = "🏁 PARTIE TERMINÉE !\n\n";
+  classement.forEach((e, i) => {
+    const pct = e.total > 0 ? Math.round((e.bonnes / e.total) * 100) : 0;
+    msg += `${med[i] || `${i + 1}.`} ${e.pseudo} — ${e.points} pts (${pct}%)\n`;
+  });
+
+  // Bouton rejouer avec le même mode et niveau
+  const kb = new InlineKeyboard();
+  if (typeJeu && niveau) {
+    const nm = NOMS_MODES[typeJeu] || typeJeu;
+    kb.text(`🔄 Rejouer ${nm}`, `rejouer|${typeJeu}|${niveau}`);
+    kb.text("📖 Autre mode", "retour_menu");
+  }
+
+  await bot.api.sendMessage(chatId, msg, { reply_markup: kb });
+
+  // Envoyer les résumés en DM
+  envoyerResumeDM(classement, typeJeu, niveau).catch(() => {});
+}
+
+// === Retour au menu ===
+// (géré dans le callback handler via "retour_menu" → on renvoie simplement le menu)
+
 // ============================================
-// Messages texte — Devinettes + Mémorisation (TOUJOURS DERNIER)
+// Messages texte — Devinettes + Mémorisation
 // ============================================
 
 bot.on("message:text", async (ctx) => {
@@ -368,58 +452,34 @@ bot.on("message:text", async (ctx) => {
 
   const pseudo = ctx.from.first_name || "Joueur";
 
-  // === Devinette ===
   if (p.typeJeu === "qui_suis_je") {
     const res = engine.verifierReponseDevinette(ctx.chat.id, ctx.from.id, ctx.message.text);
     if (!res || !res.correct) return;
 
     const j = await db.trouverOuCreerJoueur(ctx.from.id, pseudo);
     const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title || "Groupe");
-    if (j && g) {
-      await db.enregistrerReponse(j.id, g.id, res.question.id, res.reponseCorrecte, true, res.tempsMs, res.points);
-    }
+    if (j && g) await db.enregistrerReponse(j.id, g.id, res.question.id, res.reponseCorrecte, true, res.tempsMs, res.points);
 
-    let msg = `🎉 ${pseudo} a trouvé : ${res.reponseCorrecte} !\n`;
-    msg += `🔎 ${res.indicesUtilises}/${res.totalIndices} indices | ⭐ +${res.points} pts`;
-    msg += formatTexteApresReponse(res.question);
+    let msg = `🎉 ${pseudo} a trouvé : ${res.reponseCorrecte} !\n⚡ ${res.indicesUtilises}/${res.totalIndices} indices · +${res.points} pts`;
+    msg += formatTexte(res.question);
     await ctx.reply(msg);
     return;
   }
 
-  // === Mémorisation ===
   if (p.typeJeu === "memorisation") {
     const res = engine.verifierReponseMemo(ctx.chat.id, ctx.from.id, ctx.message.text);
     if (!res || !res.correct) return;
 
     const j = await db.trouverOuCreerJoueur(ctx.from.id, pseudo);
     const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title || "Groupe");
-    if (j && g) {
-      await db.enregistrerReponse(j.id, g.id, res.question.id, res.reponseCorrecte, true, res.tempsMs, res.points);
-    }
+    if (j && g) await db.enregistrerReponse(j.id, g.id, res.question.id, res.reponseCorrecte, true, res.tempsMs, res.points);
 
-    const ts = (res.tempsMs / 1000).toFixed(1);
-    let msg = `🧠 ${pseudo} a complété le verset ! (${ts}s)\n⭐ +${res.points} pts`;
-    msg += formatTexteApresReponse(res.question);
+    let msg = `🧠 ${pseudo} a complété le verset ! (${(res.tempsMs / 1000).toFixed(1)}s)\n⭐ +${res.points} pts`;
+    msg += formatTexte(res.question);
     await ctx.reply(msg);
     return;
   }
 });
-
-// ============================================
-// Afficher le classement de fin de partie
-// ============================================
-function envoyerClassementFin(chatId, classement) {
-  if (!classement) {
-    bot.api.sendMessage(chatId, "❌ Pas assez de questions pour ce niveau."); return;
-  }
-  const med = ["🥇", "🥈", "🥉"];
-  let msg = "🏁 PARTIE TERMINÉE !\n\n";
-  classement.forEach((e, i) => {
-    msg += `${med[i] || `${i + 1}.`} ${e.pseudo} — ${e.points} pts (${e.bonnes}/${e.total})\n`;
-  });
-  msg += "\n/bible pour rejouer !";
-  bot.api.sendMessage(chatId, msg);
-}
 
 // ============================================
 // Erreurs + nettoyage
@@ -428,4 +488,4 @@ bot.catch((err) => { console.error("Erreur :", err.message); });
 setInterval(() => { engine.nettoyerSessionsExpirees().catch(console.error); }, 60000);
 
 bot.start();
-console.log("🤖 Bot v3 — /bible avec niveaux + texte biblique + mémorisation !");
+console.log("🤖 Bot v4 — UX améliorée !");
