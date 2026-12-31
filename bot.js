@@ -11,7 +11,7 @@ require("dotenv").config();
 const db = require("./database.js");
 const engine = require("./game-engine.js");
 const duels = require("./duel-manager.js");
-const { verifierCouvrefeu } = require("./couvre-feu.js");
+const { verifierCouvrefeu, fuseauValide } = require("./couvre-feu.js");
 
 const bot = new Bot(process.env.BOT_TOKEN);
 
@@ -35,7 +35,6 @@ async function envoyerResumeDM(classement, typeJeu, niveau) {
     const e = classement[i];
     const rang = i + 1;
     const pct = e.total > 0 ? Math.round((e.bonnes / e.total) * 100) : 0;
-    const scoreTotalBDD = e.joueur ? await db.getScore(e.joueur.id, null) : null;
 
     let msg = `📊 Résumé de ta partie\n\n`;
     msg += `${nomMode} ${nomNiv}\n`;
@@ -130,8 +129,8 @@ bot.command("config", async (ctx) => {
   const args = ctx.message.text.split(" ").slice(1);
   const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
   if (args.length < 2) { await ctx.reply(`⚙️ ${g.heure_ouverture || "06:00"} — ${g.heure_fermeture || "22:00"} (${g.fuseau_horaire || "Africa/Douala"})\n/config HH:MM HH:MM · /config fuseau Zone`); return; }
-  if (args[0] === "fuseau") { await db.supabase.from("groupes").update({ fuseau_horaire: args[1] }).eq("id_telegram", ctx.chat.id); await ctx.reply(`✅ ${args[1]}`); return; }
-  const fmt = /^\d{2}:\d{2}$/;
+  if (args[0] === "fuseau") { if (!fuseauValide(args[1])) { await ctx.reply("❌ Fuseau inconnu. Exemple : Europe/Paris"); return; } await db.supabase.from("groupes").update({ fuseau_horaire: args[1] }).eq("id_telegram", ctx.chat.id); await ctx.reply(`✅ ${args[1]}`); return; }
+  const fmt = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!fmt.test(args[0]) || !fmt.test(args[1])) { await ctx.reply("❌ /config 18:00 21:00"); return; }
   await db.supabase.from("groupes").update({ heure_ouverture: args[0], heure_fermeture: args[1] }).eq("id_telegram", ctx.chat.id);
   await ctx.reply(`✅ ${args[0]} — ${args[1]}`);
@@ -196,6 +195,7 @@ bot.on("callback_query:data", async (ctx) => {
       const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
       const j1 = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
       if (!g || !j1) return;
+      if (!verifierCouvrefeu(g).autorise) { await ctx.answerCallbackQuery({ text: "🌙 Couvre-feu en cours." }); return; }
       const j2 = await duels.trouverAdversaire(g.id, j1.id);
       if (!j2) { await ctx.answerCallbackQuery({ text: "Aucun adversaire." }); await ctx.editMessageText("😕 Personne disponible."); return; }
       await ctx.answerCallbackQuery({ text: "Défi lancé !" });
@@ -222,7 +222,9 @@ bot.on("callback_query:data", async (ctx) => {
     const g = await db.trouverOuCreerGroupe(ctx.chat.id, ctx.chat.title);
     const j = await db.trouverOuCreerJoueur(ctx.from.id, ctx.from.first_name || "Joueur");
     if (!g || !j) return;
-    if (engine.aPartieActive(ctx.chat.id)) { await ctx.answerCallbackQuery({ text: "Partie en cours !" }); return; }
+    const cf = verifierCouvrefeu(g);
+    if (!cf.autorise) { await ctx.answerCallbackQuery({ text: "🌙 Couvre-feu en cours." }); return; }
+    if (engine.aPartieActive(ctx.chat.id) || duels.aDuelEnCours(ctx.chat.id)) { await ctx.answerCallbackQuery({ text: "Partie en cours !" }); return; }
     await ctx.answerCallbackQuery({ text: "Lobby ouvert !" });
 
     const nm = NOMS_MODES[mode] || mode;
@@ -247,7 +249,7 @@ bot.on("callback_query:data", async (ctx) => {
             // Envoyer question
             (q, num, total, timer) => {
               const kb = new InlineKeyboard();
-              q.options.forEach((o, i) => { kb.text(o, `qr|${i}`); if (i % 2 === 1) kb.row(); });
+              q.options.forEach((o, i) => { kb.text(o, `qr|${num}|${i}`); if (i % 2 === 1) kb.row(); });
               const barre = engine.barreProgression(num, total);
               bot.api.sendMessage(ctx.chat.id, `${barre} ⏱️${timer}s\n\n❓ ${q.contenu}`, { reply_markup: kb });
             },
@@ -325,9 +327,10 @@ bot.on("callback_query:data", async (ctx) => {
 
   // === QCM RÉPONSE ===
   if (d.startsWith("qr|")) {
-    const idx = d.split("|")[1];
-    const res = engine.traiterReponseQCM(ctx.chat.id, ctx.from.id, idx);
+    const [, numero, idx] = d.split("|");
+    const res = engine.traiterReponseQCM(ctx.chat.id, ctx.from.id, numero, idx);
     if (!res) { await ctx.answerCallbackQuery({ text: "Pas de partie." }); return; }
+    if (res.expiree) { await ctx.answerCallbackQuery({ text: "Question terminée." }); return; }
     if (res.pasInscrit) { await ctx.answerCallbackQuery({ text: "Tu n'es pas inscrit !" }); return; }
     if (res.dejaRepondu) { await ctx.answerCallbackQuery({ text: "Déjà répondu !" }); return; }
 
@@ -345,12 +348,14 @@ bot.on("callback_query:data", async (ctx) => {
   // === DUEL ACCEPTER ===
   if (d.startsWith("da|")) {
     const id = d.split("|")[1];
-    const res = await duels.accepterDuel(id);
+    const res = await duels.accepterDuel(id, ctx.from.id);
     if (!res) { await ctx.answerCallbackQuery({ text: "Expiré." }); return; }
+    if (res.interdit) { await ctx.answerCallbackQuery({ text: "Ce défi ne t'est pas adressé." }); return; }
+    if (res.occupe) { await ctx.answerCallbackQuery({ text: "Un duel est déjà en cours." }); return; }
     await ctx.answerCallbackQuery({ text: "⚔️ Accepté !" });
     const q = res.premiereQuestion;
     const kb = new InlineKeyboard();
-    q.options.forEach((o, i) => { kb.text(o, `dp|${i}`); if (i % 2 === 1) kb.row(); });
+    q.options.forEach((o, i) => { kb.text(o, `dp|1|${i}`); if (i % 2 === 1) kb.row(); });
     await ctx.editMessageText(`⚔️ ${res.joueur1.pseudo} vs ${res.joueur2.pseudo}\n⏱️ 15s/question\n\nQ1/${res.totalQuestions} : ${q.contenu}`, { reply_markup: kb });
 
     // Démarrer le timer auto pour cette question
@@ -363,8 +368,9 @@ bot.on("callback_query:data", async (ctx) => {
   // === DUEL REFUSER ===
   if (d.startsWith("dr|")) {
     const id = d.split("|")[1];
-    const res = await duels.refuserDuel(id);
+    const res = await duels.refuserDuel(id, ctx.from.id);
     if (!res) { await ctx.answerCallbackQuery({ text: "Expiré." }); return; }
+    if (res.interdit) { await ctx.answerCallbackQuery({ text: "Ce défi ne t'est pas adressé." }); return; }
     await ctx.answerCallbackQuery({ text: "Refusé." });
     await ctx.editMessageText(`🚫 ${res.joueur2.pseudo} a refusé.`);
     return;
@@ -372,9 +378,10 @@ bot.on("callback_query:data", async (ctx) => {
 
   // === DUEL RÉPONSE ===
   if (d.startsWith("dp|")) {
-    const idx = d.split("|")[1];
-    const res = duels.traiterReponseDuel(ctx.chat.id, ctx.from.id, idx);
+    const [, numero, idx] = d.split("|");
+    const res = duels.traiterReponseDuel(ctx.chat.id, ctx.from.id, numero, idx);
     if (!res) { await ctx.answerCallbackQuery({ text: "Pas de duel." }); return; }
+    if (res.expiree) { await ctx.answerCallbackQuery({ text: "Question terminée." }); return; }
     if (res.pasJoueur) { await ctx.answerCallbackQuery({ text: "Pas ton duel !" }); return; }
     if (res.dejaRepondu) { await ctx.answerCallbackQuery({ text: "Déjà répondu !" }); return; }
     await ctx.answerCallbackQuery({ text: res.estCorrecte ? `✅ +${res.points}` : "❌" });
@@ -392,7 +399,7 @@ async function avancerDuelAuto(chatId) {
   if (suite) {
     const q = suite.question;
     const kb = new InlineKeyboard();
-    q.options.forEach((o, i) => { kb.text(o, `dp|${i}`); if (i % 2 === 1) kb.row(); });
+    q.options.forEach((o, i) => { kb.text(o, `dp|${suite.numero}|${i}`); if (i % 2 === 1) kb.row(); });
     await bot.api.sendMessage(chatId, `Q${suite.numero}/${suite.total} ⏱️15s\n❓ ${q.contenu}`, { reply_markup: kb });
 
     duels.demarrerTimerQuestion(chatId, async () => {
