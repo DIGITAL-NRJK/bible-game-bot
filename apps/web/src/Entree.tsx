@@ -2,7 +2,11 @@ import { useState, type FormEvent } from "react";
 import { auth } from "./client";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
+// Un lien partagé porte le code : le joueur n'a plus qu'à choisir son pseudo.
+const codeDuLien = () => new URLSearchParams(window.location.hash.slice(1)).get("code") ?? "";
+
 export function Entree() {
+  const [code] = useState(codeDuLien);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
 
@@ -25,7 +29,11 @@ export function Entree() {
   return (
     <Carte titre="Rejoindre le groupe">
       <form onSubmit={entrer} className="space-y-3">
-        <Champ etiquette="Code d'invitation" name="code" required autoComplete="off" autoCapitalize="characters" maxLength={20} />
+        {code ? (
+          <input type="hidden" name="code" value={code} />
+        ) : (
+          <Champ etiquette="Code d'invitation" name="code" required autoComplete="off" autoCapitalize="characters" maxLength={20} />
+        )}
         <Champ etiquette="Ton pseudo" name="pseudo" required minLength={2} maxLength={20} autoComplete="nickname" />
         <p className="text-xs text-slate-500">Pas besoin d'e-mail ni de mot de passe. N'écris pas ton nom de famille.</p>
         <Erreur message={erreur} />

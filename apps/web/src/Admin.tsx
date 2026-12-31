@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, auth } from "./client";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
-interface Invitation { id: string; libelle: string; utilisations: number; max_utilisations: number; expire_le: string; revoquee: boolean }
+interface Invitation { id: string; libelle: string; utilisations: number; max_utilisations: number; revoquee: boolean; lien: string | null }
 
 export function ConnexionAdmin() {
   const [erreur, setErreur] = useState("");
@@ -38,63 +38,81 @@ export function ConnexionAdmin() {
 
 export function Invitations() {
   const [liste, setListe] = useState<Invitation[]>([]);
-  const [code, setCode] = useState("");
+  const [copie, setCopie] = useState("");
   const [erreur, setErreur] = useState("");
 
   const charger = useCallback(() => api<Invitation[]>("/admin/invitations").then(setListe, (e: Error) => setErreur(e.message)), []);
   useEffect(() => void charger(), [charger]);
 
-  async function creer(e: FormEvent<HTMLFormElement>) {
+  async function agir(action: () => Promise<unknown>) {
+    setErreur("");
+    await action().catch((e: Error) => setErreur(e.message));
+    await charger();
+  }
+  function creer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const champs = new FormData(e.currentTarget);
-    try {
-      const cree = await api<{ code: string }>("/admin/invitations", {
+    const formulaire = e.currentTarget;
+    const champs = new FormData(formulaire);
+    void agir(async () => {
+      await api("/admin/invitations", {
         method: "POST",
-        body: JSON.stringify({ libelle: champs.get("libelle"), places: Number(champs.get("places")), jours: Number(champs.get("jours")) }),
+        body: JSON.stringify({ libelle: champs.get("libelle"), places: Number(champs.get("places")) }),
       });
-      setCode(cree.code);
-      setErreur("");
-      await charger();
-    } catch (err) {
-      setErreur((err as Error).message);
+      formulaire.reset();
+    });
+  }
+  async function copier(i: Invitation) {
+    await navigator.clipboard.writeText(i.lien!);
+    setCopie(i.id);
+  }
+  const whatsapp = (i: Invitation) =>
+    `https://wa.me/?text=${encodeURIComponent(`Rejoins le quiz biblique (${i.libelle}) : ${i.lien}`)}`;
+
+  function changerPlaces(i: Invitation) {
+    const saisie = window.prompt(`Nombre maximum de joueurs pour « ${i.libelle} »`, String(i.max_utilisations));
+    if (saisie) void agir(() => api(`/admin/invitations/${i.id}`, { method: "PATCH", body: JSON.stringify({ places: Number(saisie) }) }));
+  }
+  function remplacer(i: Invitation) {
+    if (window.confirm("L'ancien lien ne marchera plus. Les joueurs déjà inscrits restent. Continuer ?")) {
+      setCopie("");
+      void agir(() => api(`/admin/invitations/${i.id}/remplacer`, { method: "POST" }));
     }
   }
-  async function revoquer(id: string) {
-    await api(`/admin/invitations/${id}`, { method: "DELETE" }).catch((e: Error) => setErreur(e.message));
-    await charger();
+  function desactiver(i: Invitation) {
+    if (window.confirm(`Désactiver définitivement le lien « ${i.libelle} » ?`)) {
+      void agir(() => api(`/admin/invitations/${i.id}`, { method: "DELETE" }));
+    }
   }
 
   return (
     <>
-      <Carte titre="Créer une invitation">
+      <Carte titre="Nouveau groupe">
         <form onSubmit={creer} className="space-y-3">
-          <Champ etiquette="Nom de l'invitation" name="libelle" required maxLength={60} placeholder="Groupe du samedi" />
-          <div className="grid grid-cols-2 gap-3">
-            <Champ etiquette="Places" name="places" type="number" min={1} max={100} defaultValue={20} required />
-            <Champ etiquette="Valable (jours)" name="jours" type="number" min={1} max={90} defaultValue={7} required />
-          </div>
-          <Bouton>Générer le code</Bouton>
+          <Champ etiquette="Nom du groupe" name="libelle" required maxLength={60} placeholder="Jeunes 15-17 ans" />
+          <Champ etiquette="Places maximum" name="places" type="number" min={1} max={300} defaultValue={30} required />
+          <Bouton>Créer le lien</Bouton>
         </form>
-        {code && (
-          <p className="rounded-lg bg-amber-100 p-3 text-center">
-            <span className="block font-mono text-2xl font-bold tracking-widest">{code}</span>
-            <span className="text-xs">Note-le maintenant : il ne sera plus affiché.</span>
-          </p>
-        )}
         <Erreur message={erreur} />
       </Carte>
-      <Carte titre="Invitations">
-        {liste.length === 0 && <p className="text-sm text-slate-500">Aucune invitation.</p>}
+      <Carte titre="Liens d'invitation">
+        {liste.length === 0 && <p className="text-sm text-slate-500">Aucun lien.</p>}
         <ul className="divide-y divide-slate-200">
           {liste.map((i) => (
-            <li key={i.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-              <span>
-                <strong>{i.libelle}</strong>
-                <span className="block text-slate-500">
-                  {i.utilisations}/{i.max_utilisations} places · {i.revoquee ? "révoquée" : `expire le ${new Date(i.expire_le).toLocaleDateString("fr-FR")}`}
-                </span>
+            <li key={i.id} className="space-y-1 py-3 text-sm">
+              <strong>{i.libelle}</strong>
+              <span className="block text-slate-500">
+                {i.utilisations}/{i.max_utilisations} places{i.revoquee && " · désactivé"}
               </span>
-              {!i.revoquee && <button onClick={() => revoquer(i.id)} className="text-red-700 underline">Révoquer</button>}
+              {i.lien && <span className="block break-all font-mono text-xs">{i.lien}</span>}
+              {!i.revoquee && (
+                <span className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-indigo-700 underline">
+                  {i.lien && <button onClick={() => copier(i)}>{copie === i.id ? "Copié ✓" : "Copier"}</button>}
+                  {i.lien && <a href={whatsapp(i)} target="_blank" rel="noreferrer">WhatsApp</a>}
+                  <button onClick={() => changerPlaces(i)}>Places</button>
+                  <button onClick={() => remplacer(i)}>Remplacer</button>
+                  <button onClick={() => desactiver(i)} className="text-red-700">Désactiver</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

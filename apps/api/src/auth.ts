@@ -19,7 +19,7 @@ function lirePseudo(entetes: Headers | undefined): string | null {
 async function consommerInvitation(pool: Pool, code: string): Promise<boolean> {
   const resultat = await pool.query(
     `update invitations set utilisations = utilisations + 1
-     where code_hash = $1 and not revoquee and expire_le > now() and utilisations < max_utilisations`,
+     where code_hash = $1 and not revoquee and (expire_le is null or expire_le > now()) and utilisations < max_utilisations`,
     [await hacher(code)],
   );
   return resultat.rowCount === 1;
@@ -48,7 +48,8 @@ export function creerAuth(env: Env, pool: Pool) {
     secret: env.BETTER_AUTH_SECRET,
     database: pool,
     trustedOrigins: [url.origin],
-    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    // Longue session : un jeune qui revient ne reprend pas une place sur le lien.
+    session: { expiresIn: 60 * 60 * 24 * 180, updateAge: 60 * 60 * 24 },
     user: {
       additionalFields: {
         role: { type: "string", required: true, defaultValue: "joueur", input: false },

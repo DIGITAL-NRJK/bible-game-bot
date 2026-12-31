@@ -1,5 +1,6 @@
 // Tests de bout en bout de l'API sur une vraie base PostgreSQL jetable.
 // DATABASE_URL_TEST=postgres://... npm test -w @quiz/api
+import { createHmac } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
@@ -77,5 +78,32 @@ describe.skipIf(!url)("API", () => {
   it("applique la limite de débit", async () => {
     const r = await app.fetch(new Request(ORIGINE + "/api/sante"), { ...env, LIMITE_AUTH: { limit: async () => ({ success: false }) } }, contexte as never);
     expect(r.status).toBe(429);
+  });
+
+  it("gère un lien durable par groupe : créer, plafonner, remplacer", async () => {
+    await pool.query(`insert into "user" (id, name, email, "emailVerified", role) values ('adm', 'Admin', 'a@admin.invalid', false, 'admin')`);
+    await pool.query(`insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('s', 'jeton-test', 'adm', now() + interval '1 day', now())`);
+    const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("jeton-test").digest("base64");
+    const admin = { cookie: `better-auth.session_token=${encodeURIComponent(`jeton-test.${signature}`)}`, "content-type": "application/json" };
+    const envoyer = (chemin: string, method: string, corps?: unknown) =>
+      appeler(`/api/admin/invitations${chemin}`, { method, headers: admin, body: corps ? JSON.stringify(corps) : undefined });
+
+    const cree = (await (await envoyer("", "POST", { libelle: "Jeunes", places: 1 })).json()) as { id: string; code: string; lien: string };
+    expect(cree.lien).toBe(`${ORIGINE}/#code=${cree.code}`);
+    const liste = (await (await envoyer("", "GET")).json()) as { id: string; lien: string }[];
+    expect(liste.find((i) => i.id === cree.id)?.lien).toBe(cree.lien);
+    const enBase = await pool.query(`select code_chiffre from invitations where id = $1`, [cree.id]);
+    expect(enBase.rows[0].code_chiffre).not.toContain(cree.code);
+
+    expect((await entrer(cree.code, "Marc")).status).toBe(200);
+    expect((await entrer(cree.code, "Luc")).status).toBe(403);
+    expect((await envoyer(`/${cree.id}`, "PATCH", { places: 2 })).status).toBe(200);
+    expect((await entrer(cree.code, "Luc")).status).toBe(200);
+    expect((await envoyer(`/${cree.id}`, "PATCH", { places: 1 })).status).toBe(409);
+
+    const neuf = (await (await envoyer(`/${cree.id}/remplacer`, "POST")).json()) as { code: string };
+    await envoyer(`/${cree.id}`, "PATCH", { places: 5 });
+    expect((await entrer(cree.code, "Paul")).status).toBe(403);
+    expect((await entrer(neuf.code, "Paul")).status).toBe(200);
   });
 });

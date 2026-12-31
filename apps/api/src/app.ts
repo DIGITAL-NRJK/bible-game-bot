@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { Pool } from "pg";
 import { creerAuth } from "./auth";
-import { genererCode, hacher, normaliserCode } from "./codes";
+import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
 
 type Variables = { pool: Pool; auth: ReturnType<typeof creerAuth> };
@@ -49,42 +49,92 @@ async function responsable(auth: Variables["auth"], entetes: Headers) {
   return session && ["admin", "animateur"].includes(session.user.role) ? session.user : null;
 }
 
+// Le code est placé après « # » : le navigateur ne l'envoie pas dans l'adresse demandée au serveur.
+const lienPour = (appUrl: string, code: string) => `${new URL(appUrl).origin}/#code=${code}`;
+const placesValides = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 300;
+const ID = /^[0-9a-f-]{36}$/;
+
+async function nouveauCode(secret: string) {
+  const code = genererCode();
+  return { code, empreinte: await hacher(normaliserCode(code)), chiffre: await chiffrer(code, secret) };
+}
+
+async function journaliser(pool: Pool, userId: string, action: string, cible: string) {
+  await pool.query(`insert into journal_admin (user_id, action, cible) values ($1, $2, $3)`, [userId, action, cible]);
+}
+
 app.get("/admin/invitations", async (c) => {
   if (!(await responsable(c.var.auth, c.req.raw.headers))) return c.json({ erreur: "Accès refusé." }, 403);
   const { rows } = await c.var.pool.query(
-    `select id, libelle, utilisations, max_utilisations, expire_le, revoquee from invitations order by cree_le desc limit 100`,
+    `select id, libelle, utilisations, max_utilisations, revoquee, code_chiffre from invitations order by revoquee, cree_le desc limit 100`,
   );
-  return c.json(rows);
+  const liste = await Promise.all(
+    rows.map(async ({ code_chiffre, ...invitation }) => {
+      const code = code_chiffre && !invitation.revoquee ? await dechiffrer(code_chiffre, c.env.BETTER_AUTH_SECRET) : null;
+      return { ...invitation, lien: code ? lienPour(c.env.APP_URL, code) : null };
+    }),
+  );
+  return c.json(liste);
 });
 
 app.post("/admin/invitations", async (c) => {
   const moi = await responsable(c.var.auth, c.req.raw.headers);
   if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
   const corps: unknown = await c.req.json().catch(() => null);
-  const { libelle, places, jours } = (corps ?? {}) as Record<string, unknown>;
-  const entier = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max ? (v as number) : null);
-  if (typeof libelle !== "string" || !libelle.trim() || libelle.length > 60 || !entier(places, 100) || !entier(jours, 90)) {
-    return c.json({ erreur: "Libellé (60 max), places (1 à 100) et durée (1 à 90 jours) requis." }, 400);
+  const { libelle, places } = (corps ?? {}) as Record<string, unknown>;
+  if (typeof libelle !== "string" || !libelle.trim() || libelle.length > 60 || !placesValides(places)) {
+    return c.json({ erreur: "Nom du groupe (60 max) et places (1 à 300) requis." }, 400);
   }
-  const code = genererCode();
+  const { code, empreinte, chiffre } = await nouveauCode(c.env.BETTER_AUTH_SECRET);
   const { rows } = await c.var.pool.query(
-    `insert into invitations (code_hash, libelle, max_utilisations, expire_le, cree_par)
-     values ($1, $2, $3, now() + make_interval(days => $4), $5) returning id`,
-    [await hacher(normaliserCode(code)), libelle.trim(), places, jours, moi.id],
+    `insert into invitations (code_hash, code_chiffre, libelle, max_utilisations, cree_par) values ($1, $2, $3, $4, $5) returning id`,
+    [empreinte, chiffre, libelle.trim(), places, moi.id],
   );
-  await c.var.pool.query(`insert into journal_admin (user_id, action, cible) values ($1, 'invitation.creer', $2)`, [moi.id, rows[0].id]);
-  // Le code n'est montré qu'ici : la base ne garde que son empreinte.
-  return c.json({ id: rows[0].id, code }, 201);
+  await journaliser(c.var.pool, moi.id, "invitation.creer", rows[0].id);
+  return c.json({ id: rows[0].id, code, lien: lienPour(c.env.APP_URL, code) }, 201);
+});
+
+// Changer le plafond d'un lien.
+app.patch("/admin/invitations/:id", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const id = c.req.param("id");
+  const corps = (await c.req.json().catch(() => null)) as { places?: unknown } | null;
+  if (!ID.test(id)) return c.json({ erreur: "Introuvable." }, 404);
+  if (!placesValides(corps?.places)) return c.json({ erreur: "Places : de 1 à 300." }, 400);
+  const resultat = await c.var.pool.query(
+    `update invitations set max_utilisations = $2 where id = $1 and not revoquee and utilisations <= $2`,
+    [id, corps.places],
+  );
+  if (resultat.rowCount !== 1) return c.json({ erreur: "Impossible : lien désactivé, ou déjà plus de joueurs que ce nombre." }, 409);
+  await journaliser(c.var.pool, moi.id, "invitation.places", id);
+  return c.json({ ok: true });
+});
+
+// Remplacer un lien qui a trop circulé : l'ancien cesse de marcher, les joueurs inscrits restent.
+app.post("/admin/invitations/:id/remplacer", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const id = c.req.param("id");
+  if (!ID.test(id)) return c.json({ erreur: "Introuvable." }, 404);
+  const { code, empreinte, chiffre } = await nouveauCode(c.env.BETTER_AUTH_SECRET);
+  const resultat = await c.var.pool.query(
+    `update invitations set code_hash = $2, code_chiffre = $3 where id = $1 and not revoquee`,
+    [id, empreinte, chiffre],
+  );
+  if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
+  await journaliser(c.var.pool, moi.id, "invitation.remplacer", id);
+  return c.json({ code, lien: lienPour(c.env.APP_URL, code) });
 });
 
 app.delete("/admin/invitations/:id", async (c) => {
   const moi = await responsable(c.var.auth, c.req.raw.headers);
   if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
   const id = c.req.param("id");
-  if (!/^[0-9a-f-]{36}$/.test(id)) return c.json({ erreur: "Introuvable." }, 404);
+  if (!ID.test(id)) return c.json({ erreur: "Introuvable." }, 404);
   const resultat = await c.var.pool.query(`update invitations set revoquee = true where id = $1`, [id]);
   if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
-  await c.var.pool.query(`insert into journal_admin (user_id, action, cible) values ($1, 'invitation.revoquer', $2)`, [moi.id, id]);
+  await journaliser(c.var.pool, moi.id, "invitation.revoquer", id);
   return c.json({ ok: true });
 });
 

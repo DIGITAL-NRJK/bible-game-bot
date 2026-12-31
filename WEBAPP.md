@@ -9,6 +9,9 @@ Application privée pour un groupe de jeunes. Socle : connexion et invitations. 
 - `db/` : schéma Neon et migrations
 - la racine : bot Telegram (encore sur Supabase)
 
+## Invitations
+Dans `/admin`, un lien par groupe, sans date de fin, avec un plafond de joueurs modifiable. « Remplacer » coupe un lien qui circule trop sans exclure les inscrits. Changer `BETTER_AUTH_SECRET` oblige à remplacer les liens pour pouvoir les recopier.
+
 ## Lancer en local
 1. `npm ci`
 2. Copier `apps/api/.dev.vars.example` en `apps/api/.dev.vars` et le remplir (`openssl rand -hex 32` pour les secrets).
