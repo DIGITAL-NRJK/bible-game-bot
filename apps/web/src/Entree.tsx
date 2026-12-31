@@ -1,0 +1,36 @@
+import { useState, type FormEvent } from "react";
+import { auth } from "./client";
+import { Bouton, Carte, Champ, Erreur } from "./ui";
+
+export function Entree() {
+  const [erreur, setErreur] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+
+  async function entrer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const champs = new FormData(e.currentTarget);
+    setEnvoi(true);
+    const { error } = await auth.signIn.anonymous({
+      fetchOptions: {
+        headers: {
+          "x-code-invitation": String(champs.get("code")),
+          "x-pseudo": encodeURIComponent(String(champs.get("pseudo"))),
+        },
+      },
+    });
+    setEnvoi(false);
+    setErreur(error ? (error.message ?? (error as { erreur?: string }).erreur ?? "Entrée refusée.") : "");
+  }
+
+  return (
+    <Carte titre="Rejoindre le groupe">
+      <form onSubmit={entrer} className="space-y-3">
+        <Champ etiquette="Code d'invitation" name="code" required autoComplete="off" autoCapitalize="characters" maxLength={20} />
+        <Champ etiquette="Ton pseudo" name="pseudo" required minLength={2} maxLength={20} autoComplete="nickname" />
+        <p className="text-xs text-slate-500">Pas besoin d'e-mail ni de mot de passe. N'écris pas ton nom de famille.</p>
+        <Erreur message={erreur} />
+        <Bouton disabled={envoi}>Entrer</Bouton>
+      </form>
+    </Carte>
+  );
+}

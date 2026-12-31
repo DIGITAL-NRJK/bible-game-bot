@@ -1,0 +1,40 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { ConnexionAdmin, Invitations } from "./Admin";
+import { auth } from "./client";
+import { Entree } from "./Entree";
+import "./style.css";
+import { Carte } from "./ui";
+
+function App() {
+  const { data: session, isPending } = auth.useSession();
+  const pageAdmin = window.location.pathname.startsWith("/admin");
+  const role = (session?.user as { role?: string } | undefined)?.role;
+  const responsable = role === "admin" || role === "animateur";
+
+  return (
+    <main className="min-h-screen bg-indigo-950 px-4 py-8 text-white">
+      <div className="mx-auto max-w-md space-y-4">
+        <h1 className="text-center text-2xl font-extrabold">📖 Quiz biblique</h1>
+        {isPending ? (
+          <p className="text-center">Chargement…</p>
+        ) : pageAdmin ? (
+          responsable ? <Invitations /> : <ConnexionAdmin />
+        ) : session ? (
+          <Carte titre={`Bienvenue, ${session.user.name} !`}>
+            <p className="text-sm">Tu es dans le groupe. Les quiz arrivent bientôt.</p>
+          </Carte>
+        ) : (
+          <Entree />
+        )}
+        {session && (
+          <button onClick={() => auth.signOut()} className="mx-auto block text-sm underline">
+            {responsable ? "Se déconnecter" : "Quitter (il faudra un nouveau code pour revenir)"}
+          </button>
+        )}
+      </div>
+    </main>
+  );
+}
+
+createRoot(document.getElementById("racine")!).render(<StrictMode><App /></StrictMode>);

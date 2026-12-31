@@ -1,0 +1,81 @@
+// Tests de bout en bout de l'API sur une vraie base PostgreSQL jetable.
+// DATABASE_URL_TEST=postgres://... npm test -w @quiz/api
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { app } from "../src/app";
+import { hacher, normaliserCode } from "../src/codes";
+
+const url = process.env.DATABASE_URL_TEST;
+const ORIGINE = "http://localhost:8787";
+const env = { APP_URL: ORIGINE, DATABASE_URL: url!, BETTER_AUTH_SECRET: "k9Qm2vX7pLr4tYw8bNc3dFg6hJs1zAe5", ADMIN_SETUP_TOKEN: "t".repeat(40) };
+
+const attentes: Promise<unknown>[] = [];
+const contexte = { waitUntil: (p: Promise<unknown>) => void attentes.push(p), passThroughOnException() {}, props: {} };
+const appeler = (chemin: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
+  app.fetch(new Request(ORIGINE + chemin, { ...init, headers: { origin: ORIGINE, ...init.headers } }), env, contexte as never);
+
+const entrer = (code: string, pseudo = "Élie") =>
+  appeler("/api/auth/sign-in/anonymous", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-code-invitation": code, "x-pseudo": encodeURIComponent(pseudo) },
+    body: "{}",
+  });
+const cookie = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+
+describe.skipIf(!url)("API", () => {
+  const pool = new Pool({ connectionString: url });
+  const code = "ABCDE-FGHJK";
+
+  beforeAll(async () => {
+    await pool.query(`delete from invitations; delete from "user"`);
+    await pool.query(
+      `insert into invitations (code_hash, libelle, max_utilisations, expire_le) values ($1, 'test', 1, now() + interval '1 day')`,
+      [await hacher(normaliserCode(code))],
+    );
+  });
+  afterAll(async () => {
+    await Promise.all(attentes);
+    await pool.end();
+  });
+
+  it("refuse l'entrée sans code valide ou avec un pseudo interdit", async () => {
+    expect((await entrer("ZZZZZ-ZZZZZ")).status).toBe(403);
+    expect((await entrer(code, "<script>")).status).toBe(400);
+  });
+
+  it("laisse entrer un jeune avec le code, dans la limite des places", async () => {
+    const r = await entrer("abcde fghjk");
+    expect(r.status).toBe(200);
+    const moi = await appeler("/api/auth/get-session", { headers: { cookie: cookie(r) } });
+    expect(await moi.json()).toMatchObject({ user: { name: "Élie", role: "joueur" } });
+    expect((await entrer(code)).status).toBe(403);
+
+    // Un joueur n'accède pas à l'administration et ne peut pas changer son rôle.
+    expect((await appeler("/api/admin/invitations", { headers: { cookie: cookie(r) } })).status).toBe(403);
+    const promotion = await appeler("/api/auth/update-user", {
+      method: "POST", headers: { cookie: cookie(r), "content-type": "application/json" }, body: JSON.stringify({ role: "admin" }),
+    });
+    expect(promotion.status).toBe(404);
+  });
+
+  it("refuse les écritures venant d'un autre site", async () => {
+    const r = await appeler("/api/auth/sign-in/anonymous", { method: "POST", headers: { origin: "https://ailleurs.example" } });
+    expect(r.status).toBe(403);
+  });
+
+  it("n'ouvre aucune autre porte d'inscription", async () => {
+    const r = await appeler("/api/auth/sign-up/email", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "a@b.fr", password: "motdepasse123", name: "X" }),
+    });
+    expect(r.ok).toBe(false);
+    const sansJeton = await appeler("/api/auth/passkey/generate-register-options?context=faux");
+    expect(sansJeton.status).toBe(403);
+    expect((await pool.query(`select count(*)::int as n from "user"`)).rows[0].n).toBe(1);
+  });
+
+  it("applique la limite de débit", async () => {
+    const r = await app.fetch(new Request(ORIGINE + "/api/sante"), { ...env, LIMITE_AUTH: { limit: async () => ({ success: false }) } }, contexte as never);
+    expect(r.status).toBe(429);
+  });
+});
