@@ -5,7 +5,9 @@
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js",
-    "dev": "nodemon bot.js"
+    "dev": "nodemon bot.js",
+    "test": "node --test test/*.test.js",
+    "check": "npm run typecheck -ws && npm test && npm test -ws --if-present && npm run build -w @quiz/web"
   },
   "dependencies": {
     "grammy": "^1.35.0",
@@ -14,5 +16,12 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

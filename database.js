@@ -5,6 +5,7 @@
 
 const { createClient } = require("@supabase/supabase-js");
 require("dotenv").config();
+const { avecVerrou } = require("./verrou.js");
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -90,7 +91,19 @@ async function trouverOuCreerGroupe(idTelegram, nom) {
 // SCORES
 // -------------------------------------------
 
-async function mettreAJourScore(idJoueur, idGroupe, points, estCorrecte) {
+function mettreAJourScore(idJoueur, idGroupe, points, bonnes, total) {
+  return avecVerrou(`score:${idJoueur}:${idGroupe}`, () => ecrireScore(idJoueur, idGroupe, points, bonnes, total));
+}
+
+// Ajoute ou retire des points sans écraser une écriture concurrente.
+function ajusterPoints(idJoueur, idGroupe, delta) {
+  return avecVerrou(`score:${idJoueur}:${idGroupe}`, async () => {
+    const sc = await getScore(idJoueur, idGroupe);
+    if (sc) await supabase.from("scores").update({ points_totaux: Math.max(0, sc.points_totaux + delta) }).eq("id", sc.id);
+  });
+}
+
+async function ecrireScore(idJoueur, idGroupe, points, bonnes, total) {
   const { data: existant } = await supabase
     .from("scores")
     .select("*")
@@ -103,8 +116,8 @@ async function mettreAJourScore(idJoueur, idGroupe, points, estCorrecte) {
       .from("scores")
       .update({
         points_totaux: existant.points_totaux + points,
-        bonnes_reponses: existant.bonnes_reponses + (estCorrecte ? 1 : 0),
-        total_reponses: existant.total_reponses + 1,
+        bonnes_reponses: existant.bonnes_reponses + bonnes,
+        total_reponses: existant.total_reponses + total,
         dernier_jeu: new Date().toISOString(),
       })
       .eq("id", existant.id);
@@ -115,8 +128,8 @@ async function mettreAJourScore(idJoueur, idGroupe, points, estCorrecte) {
     id_joueur: idJoueur,
     id_groupe: idGroupe,
     points_totaux: points,
-    bonnes_reponses: estCorrecte ? 1 : 0,
-    total_reponses: 1,
+    bonnes_reponses: bonnes,
+    total_reponses: total,
     dernier_jeu: new Date().toISOString(),
   });
   return points;
@@ -207,6 +220,7 @@ module.exports = {
   trouverOuCreerJoueur,
   trouverOuCreerGroupe,
   mettreAJourScore,
+  ajusterPoints,
   getScore,
   getClassement,
   enregistrerReponse,

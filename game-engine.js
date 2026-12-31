@@ -3,6 +3,7 @@
 // ============================================
 
 const db = require("./database.js");
+const { estBonneDevinette, estBonneMemorisation } = require("./reponses.js");
 
 const partiesActives = new Map();
 
@@ -129,11 +130,13 @@ async function envoyerQuestionSuivanteQCM(groupeId) {
 
   const q = p.questions[p.questionActuelle];
   p.debutQuestion = Date.now();
+  p.questionOuverte = true;
   const timerSec = Math.round(p.timerMs / 1000);
 
   p.envoyerQuestion(q, p.questionActuelle + 1, p.questions.length, timerSec);
 
   p.timerQuestion = setTimeout(() => {
+    p.questionOuverte = false;
     const rapide = p.plusRapide.get(p.questionActuelle);
     p.envoyerResultat(q, rapide, compterReponses(p, p.questionActuelle));
     p.questionActuelle++;
@@ -141,12 +144,14 @@ async function envoyerQuestionSuivanteQCM(groupeId) {
   }, p.timerMs);
 }
 
-function traiterReponseQCM(groupeId, idTelegram, choixIndex) {
+function traiterReponseQCM(groupeId, idTelegram, numeroQuestion, choixIndex) {
   const p = partiesActives.get(groupeId);
   if (!p || p.phase !== "en_cours" || p.typeJeu !== "qcm") return null;
   if (!p.scoresPartie.has(idTelegram)) return { pasInscrit: true };
 
   const idx = p.questionActuelle;
+  // Un bouton d'une ancienne question, ou un clic entre deux questions, ne compte pas.
+  if (!p.questionOuverte || Number(numeroQuestion) !== idx + 1) return { expiree: true };
   const cle = `${idTelegram}_${idx}`;
   if (p.reponduQuestion.has(cle)) return { dejaRepondu: true };
   p.reponduQuestion.add(cle);
@@ -177,7 +182,8 @@ function traiterReponseQCM(groupeId, idTelegram, choixIndex) {
 
 function avancerSiTousRepondu(groupeId) {
   const p = partiesActives.get(groupeId);
-  if (!p) return;
+  if (!p || !p.questionOuverte) return;
+  p.questionOuverte = false;
   if (p.timerQuestion) { clearTimeout(p.timerQuestion); p.timerQuestion = null; }
   const q = p.questions[p.questionActuelle];
   const rapide = p.plusRapide.get(p.questionActuelle);
@@ -261,7 +267,7 @@ function verifierReponseDevinette(groupeId, idTelegram, texte) {
   if (!p.scoresPartie.has(idTelegram)) return null;
 
   const q = p.questions[p.questionActuelle];
-  if (!texte.toLowerCase().trim().includes(q.reponse_correcte.toLowerCase().trim())) return { correct: false };
+  if (!estBonneDevinette(texte, q.reponse_correcte)) return { correct: false };
 
   p.trouve = true;
   if (p.timerIndice) clearInterval(p.timerIndice);
@@ -343,10 +349,8 @@ function verifierReponseMemo(groupeId, idTelegram, texte) {
   if (!p.scoresPartie.has(idTelegram)) return null;
 
   const q = p.questions[p.questionActuelle];
-  const motsCibles = q.reponse_correcte.split(",").map((m) => m.trim().toLowerCase());
-  const texteNorm = texte.toLowerCase().trim();
-
-  if (!motsCibles.every((mot) => texteNorm.includes(mot))) return { correct: false };
+  const motsCibles = q.reponse_correcte.split(",");
+  if (!estBonneMemorisation(texte, q.reponse_correcte, q.contenu)) return { correct: false };
 
   p.trouve = true;
   if (p.timerQuestion) { clearTimeout(p.timerQuestion); p.timerQuestion = null; }
@@ -384,7 +388,7 @@ async function terminerPartie(groupeId) {
 
   for (const e of classement) {
     if (!e.joueur) continue;
-    await db.mettreAJourScore(e.joueur.id, p.groupe.id, e.points, e.bonnes > 0);
+    await db.mettreAJourScore(e.joueur.id, p.groupe.id, e.points, e.bonnes, e.total);
   }
 
   if (p.session) {

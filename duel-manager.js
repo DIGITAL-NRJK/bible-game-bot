@@ -31,9 +31,12 @@ async function creerDuel(groupe, joueur1, joueur2, pointsMises = 10) {
   return { duel, joueur1, joueur2 };
 }
 
-async function accepterDuel(duelId) {
+// Seul le joueur défié peut accepter ou refuser.
+async function accepterDuel(duelId, idTelegram) {
   const etat = duelsEnAttente.get(duelId);
   if (!etat) return null;
+  if (etat.joueur2.id_telegram !== idTelegram) return { interdit: true };
+  if (duelsEnCours.has(etat.groupe.id_telegram)) return { occupe: true };
   clearTimeout(etat.timer);
   duelsEnAttente.delete(duelId);
 
@@ -59,9 +62,10 @@ async function accepterDuel(duelId) {
   return { premiereQuestion: melange[0], totalQuestions: 3, joueur1: etat.joueur1, joueur2: etat.joueur2, pointsMises: etat.duel.points_mises };
 }
 
-async function refuserDuel(duelId) {
+async function refuserDuel(duelId, idTelegram) {
   const etat = duelsEnAttente.get(duelId);
   if (!etat) return null;
+  if (etat.joueur2.id_telegram !== idTelegram) return { interdit: true };
   clearTimeout(etat.timer);
   duelsEnAttente.delete(duelId);
   await db.supabase.from("duels").update({ statut: "refuse" }).eq("id", duelId);
@@ -95,13 +99,15 @@ function demarrerTimerQuestion(groupeId, onTimeout) {
   }, DUEL_QUESTION_TIMEOUT);
 }
 
-function traiterReponseDuel(groupeId, joueurTelegramId, choixIndex) {
+function traiterReponseDuel(groupeId, joueurTelegramId, numeroQuestion, choixIndex) {
   const d = duelsEnCours.get(groupeId);
   if (!d) return null;
 
   const j1Id = d.joueur1.id_telegram;
   const j2Id = d.joueur2.id_telegram;
   if (joueurTelegramId !== j1Id && joueurTelegramId !== j2Id) return { pasJoueur: true };
+
+  if (Number(numeroQuestion) !== d.questionActuelle + 1) return { expiree: true };
 
   const cle = `${joueurTelegramId}_${d.questionActuelle}`;
   if (d.reponduQuestion.has(cle)) return { dejaRepondu: true };
@@ -154,10 +160,8 @@ async function terminerDuel(groupeId) {
   else egalite = true;
 
   if (!egalite) {
-    const sg = await db.getScore(gagnant.id, d.groupe.id);
-    if (sg) await db.supabase.from("scores").update({ points_totaux: sg.points_totaux + mise }).eq("id", sg.id);
-    const sp = await db.getScore(perdant.id, d.groupe.id);
-    if (sp) await db.supabase.from("scores").update({ points_totaux: Math.max(0, sp.points_totaux - mise) }).eq("id", sp.id);
+    await db.ajusterPoints(gagnant.id, d.groupe.id, mise);
+    await db.ajusterPoints(perdant.id, d.groupe.id, -mise);
     await mettreAJourProgression(gagnant.id, d.groupe.id, true);
     await mettreAJourProgression(perdant.id, d.groupe.id, false);
   }

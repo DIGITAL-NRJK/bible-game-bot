@@ -10,7 +10,8 @@
  * @returns {{ autorise: boolean, message: string }}
  */
 function verifierCouvrefeu(groupe) {
-  const fuseau = groupe.fuseau_horaire || "Europe/Paris";
+  // Un fuseau invalide déjà enregistré ne doit pas bloquer le groupe.
+  const fuseau = fuseauValide(groupe.fuseau_horaire) ? groupe.fuseau_horaire : "Europe/Paris";
   const ouverture = groupe.heure_ouverture || "06:00";
   const fermeture = groupe.heure_fermeture || "22:00";
 
@@ -40,4 +41,9 @@ function verifierCouvrefeu(groupe) {
   return { autorise: true, message: "" };
 }
 
-module.exports = { verifierCouvrefeu };
+function fuseauValide(fuseau) {
+  if (!fuseau) return false;
+  try { new Intl.DateTimeFormat("fr-FR", { timeZone: fuseau }); return true; } catch { return false; }
+}
+
+module.exports = { verifierCouvrefeu, fuseauValide };
