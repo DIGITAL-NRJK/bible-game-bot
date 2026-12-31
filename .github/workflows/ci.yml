@@ -21,7 +21,7 @@ jobs:
       DATABASE_URL: postgres://postgres@localhost:5432/quiz
       DATABASE_URL_TEST: postgres://postgres@localhost:5432/quiz
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
