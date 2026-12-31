@@ -29,7 +29,7 @@ function App() {
         )}
         {session && (
           <button onClick={() => auth.signOut()} className="mx-auto block text-sm underline">
-            {responsable ? "Se déconnecter" : "Quitter (il faudra un nouveau code pour revenir)"}
+            {responsable ? "Se déconnecter" : "Quitter (pour revenir, rouvre le lien du groupe)"}
           </button>
         )}
       </div>
