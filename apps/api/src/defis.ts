@@ -17,7 +17,7 @@ export async function creerDefi(pool: Pool, moi: string, adversaire: string, the
     await db.query(`select pg_advisory_xact_lock(hashtext($1))`, [moi]);
     const cible = await db.query(
       `select 1 from "user" u left join preferences p on p.user_id = u.id
-       where u.id = $1 and u.id <> $2 and u.role <> 'admin' and coalesce(p.recoit_defis, true)`,
+       where u.id = $1 and u.id <> $2 and u.role <> 'admin' and not u."enAttente" and coalesce(p.recoit_defis, true)`,
       [adversaire, moi],
     );
     if (!cible.rowCount) throw new Refus("Ce membre ne peut pas être défié.", 404);

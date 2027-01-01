@@ -12,6 +12,9 @@ export function genererCode(): string {
   return `${code.slice(0, 5)}-${code.slice(5)}`;
 }
 
+// Code de récupération personnel : 12 caractères (59 bits), hors de portée d'essais au hasard.
+export const genererCodeRecuperation = () => (genererCode() + genererCode()).replace(/-/g, "").slice(0, 12).replace(/(.{4})(?=.)/g, "$1-");
+
 export const normaliserCode = (saisie: string) => saisie.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export async function hacher(texte: string): Promise<string> {

@@ -70,6 +70,7 @@ export async function connecterPlateau(c: Context) {
   try {
     const session = await creerAuth(env, pool).api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ erreur: "Connecte-toi d'abord." }, 401);
+    if (session.user.enAttente) return c.json({ erreur: "Un responsable doit d'abord accepter ton arrivée." }, 403);
     const code = (c.req.param("code") ?? "").toUpperCase();
     if (!CODE.test(code)) return c.json({ erreur: "Partie introuvable." }, 404);
     return await appeler(env, code, "/ws", { id: session.user.id, pseudo: session.user.name }, new Headers({ upgrade: "websocket" }));
