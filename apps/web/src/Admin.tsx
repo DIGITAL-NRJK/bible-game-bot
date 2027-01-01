@@ -185,7 +185,7 @@ export function Invitations() {
   );
 }
 
-interface Joueur { id: string; pseudo: string; repere: string; arrive_le: string; vu_le: string; en_attente: boolean; groupe: string | null }
+interface Joueur { id: string; pseudo: string; repere: string; arrive_le: string; vu_le: string; en_attente: boolean; groupe_id: string | null; groupe: string | null }
 
 const jour = (date: string) => new Date(date).toLocaleDateString("fr-FR");
 
@@ -195,11 +195,21 @@ const COLONNES = "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.5rem_5.5re
 export function Participants() {
   const [liste, setListe] = useState<Joueur[] | null>(null);
   const [recherche, setRecherche] = useState("");
+  const [choix, setChoix] = useState("tous");
   const [erreur, setErreur] = useState("");
   const [aConfirmer, setAConfirmer] = useState(false);
   const [codeDonne, setCodeDonne] = useState<{ pour: string; code: string } | null>(null);
 
-  const charger = useCallback(() => api<Joueur[]>("/admin/joueurs").then(setListe, (e: Error) => setErreur(e.message)), []);
+  const [liens, setLiens] = useState<Invitation[]>([]);
+
+  const charger = useCallback(
+    () =>
+      Promise.all([api<Joueur[]>("/admin/joueurs"), api<Invitation[]>("/admin/invitations")]).then(
+        ([joueurs, invitations]) => (setListe(joueurs), setLiens(invitations)),
+        (e: Error) => setErreur(e.message),
+      ),
+    [],
+  );
   useEffect(() => void charger(), [charger]);
 
   async function agir(action: () => Promise<unknown>) {
@@ -227,6 +237,22 @@ export function Participants() {
     }
   }
 
+  // Les liens désactivés ne sont proposés qu'à ceux qui y sont déjà.
+  const choixGroupe = (j: Joueur) => (
+    <select
+      aria-label={`Groupe de ${j.repere}`}
+      value={j.groupe_id ?? ""}
+      onChange={(e) => {
+        const invitation = e.target.value;
+        void agir(() => api(`/admin/joueurs/${j.id}/groupe`, { method: "PATCH", body: JSON.stringify({ invitation }) }));
+      }}
+      className="w-full min-w-0 rounded-lg border border-bord bg-case px-2 py-1.5 text-sm text-creme"
+    >
+      {!j.groupe_id && <option value="" disabled>Groupe non noté</option>}
+      {liens.filter((l) => !l.revoquee || l.id === j.groupe_id).map((l) => <option key={l.id} value={l.id}>{l.libelle}</option>)}
+    </select>
+  );
+
   function refuser(j: Joueur) {
     if (window.confirm(`Refuser l'arrivée de « ${j.repere} » ?`)) void agir(() => api(`/admin/joueurs/${j.id}`, { method: "DELETE" }));
   }
@@ -236,11 +262,28 @@ export function Participants() {
     void agir(async () => setCodeDonne({ pour: j.repere, code: (await api<{ code: string }>(`/admin/joueurs/${j.id}/code`, { method: "POST" })).code }));
   }
 
-  const visibles = liste?.filter((j) => j.repere.toLowerCase().includes(recherche.trim().toLowerCase()));
+  const cleGroupe = (j: Joueur) => j.groupe_id ?? "sans";
+  const groupes = new Map(liste?.flatMap((j) => (j.groupe_id ? [[j.groupe_id, j.groupe ?? ""] as const] : [])));
+  // Si le dernier joueur du groupe choisi disparaît, on revient à tous.
+  const filtre = liste?.some((j) => cleGroupe(j) === choix) ? choix : "tous";
+  const visibles = liste?.filter(
+    (j) => (filtre === "tous" || cleGroupe(j) === filtre) && j.repere.toLowerCase().includes(recherche.trim().toLowerCase()),
+  );
+  const compte = liste && (visibles!.length === liste.length ? liste.length : `${visibles!.length} sur ${liste.length}`);
 
   return (
-    <Carte titre={`Participants${liste ? ` (${liste.length})` : ""}`} className="lg:col-span-3 lg:row-start-3">
-      <Champ etiquette="Chercher un pseudo" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+    <Carte titre={`Participants${liste ? ` (${compte})` : ""}`} className="lg:col-span-3 lg:row-start-3">
+      <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
+        <Champ etiquette="Chercher un pseudo" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+        <label className="block text-sm font-medium">
+          Groupe
+          <select value={filtre} onChange={(e) => setChoix(e.target.value)} className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme">
+            <option value="tous">Tous les groupes</option>
+            {[...groupes].map(([id, nom]) => <option key={id} value={id}>{nom}</option>)}
+            {liste?.some((j) => !j.groupe_id) && <option value="sans">Groupe non noté</option>}
+          </select>
+        </label>
+      </div>
       <Erreur message={erreur} />
       {aConfirmer && <Bouton onClick={confirmer}>Confirmer mon identité</Bouton>}
       {codeDonne && (
@@ -262,8 +305,8 @@ export function Participants() {
               <strong>{j.repere}</strong>
               {j.en_attente && <span className="hidden font-bold text-or-clair lg:block">En attente de ton accord</span>}
             </span>
-            <span className="block text-doux lg:hidden">{j.groupe ?? "Groupe non noté"} · arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
-            <span className="hidden text-doux lg:block">{j.groupe ?? "Groupe non noté"}</span>
+            <span className="block text-doux lg:hidden">Arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
+            <span className="block">{choixGroupe(j)}</span>
             <span className="hidden text-doux lg:block">{jour(j.arrive_le)}</span>
             <span className="hidden text-doux lg:block">{jour(j.vu_le)}</span>
             {j.en_attente && <span className="block font-bold text-or-clair lg:hidden">En attente de ton accord</span>}

@@ -16,7 +16,7 @@ Une partie = un Durable Object (`apps/api/src/partie-do.ts`), effacé après la 
 Dans `/admin`, un lien par groupe, sans date de fin, avec un plafond de joueurs modifiable. « Remplacer » coupe un lien qui circule trop sans exclure les inscrits. Changer `BETTER_AUTH_SECRET` oblige à remplacer les liens pour pouvoir les recopier.
 
 ## Participants
-Dans `/admin`, la liste des joueurs montre leur groupe et permet de chercher, renommer et supprimer un compte. La suppression efface aussi ses parties, points et défis, libère sa place et demande une identification de moins de 10 minutes.
+Dans `/admin`, la liste des joueurs montre leur groupe (modifiable), se filtre par groupe et permet de chercher, renommer et supprimer un compte. La suppression efface aussi ses parties, points et défis, libère sa place et demande une identification de moins de 10 minutes.
 
 Pour écarter quelqu'un sans changer le lien du groupe : supprimer son compte, puis activer « Valider les nouveaux » sur le lien. Chaque arrivée attend alors l'accord d'un responsable, qui doit vérifier qui se cache derrière le pseudo.
 

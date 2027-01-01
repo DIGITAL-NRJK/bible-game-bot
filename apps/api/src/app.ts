@@ -170,7 +170,7 @@ app.get("/admin/joueurs", async (c) => {
   // « updatedAt » est la date de dernière connexion, celle qui compte pour la suppression après 12 mois.
   const { rows } = await c.var.pool.query(
     `select u.id, case when count(*) over (partition by lower(u.name)) > 1 then u.name || ' #' || left(md5(u.id), 3) else u.name end as repere,
-       u.name as pseudo, u."createdAt" as arrive_le, u."updatedAt" as vu_le, u."enAttente" as en_attente, i.libelle as groupe
+       u.name as pseudo, u."createdAt" as arrive_le, u."updatedAt" as vu_le, u."enAttente" as en_attente, u."invitationId" as groupe_id, i.libelle as groupe
      from "user" u left join invitations i on i.id = u."invitationId"
      where u.role = 'joueur' order by u."enAttente" desc, lower(u.name), u."createdAt" limit 1000`,
   );
@@ -212,6 +212,34 @@ app.patch("/admin/joueurs/:id", async (c) => {
   const resultat = await c.var.pool.query(`update "user" set name = $2 where id = $1 and role = 'joueur'`, [id, pseudo]);
   if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
   await journaliser(c.var.pool, moi.id, "joueur.renommer", id);
+  return c.json({ ok: true });
+});
+
+// Attribuer ou changer le groupe d'un joueur.
+app.patch("/admin/joueurs/:id/groupe", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const corps = (await c.req.json().catch(() => null)) as { invitation?: unknown } | null;
+  const invitation = corps?.invitation;
+  if (typeof invitation !== "string" || !ID.test(invitation)) return c.json({ erreur: "Groupe inconnu." }, 400);
+  const id = c.req.param("id");
+  await transaction(c.var.pool, async (db) => {
+    const { rows } = await db.query(`select "invitationId" as ancien from "user" where id = $1 and role = 'joueur' for update`, [id]);
+    if (!rows[0]) throw new Refus("Introuvable.", 404);
+    const ancien: string | null = rows[0].ancien;
+    if (ancien === invitation) return;
+    // La place suit le joueur. Sans groupe noté, elle a déjà été comptée à son entrée : rien à ajouter.
+    if (ancien) await db.query(`update invitations set utilisations = greatest(utilisations - 1, 0) where id = $1`, [ancien]);
+    const cible = await db.query(
+      ancien
+        ? `update invitations set utilisations = utilisations + 1 where id = $1 and not revoquee and utilisations < max_utilisations`
+        : `select 1 from invitations where id = $1 and not revoquee`,
+      [invitation],
+    );
+    if (!cible.rowCount) throw new Refus("Ce groupe est complet ou désactivé.", 409);
+    await db.query(`update "user" set "invitationId" = $2 where id = $1`, [id, invitation]);
+  });
+  await journaliser(c.var.pool, moi.id, "joueur.groupe", id);
   return c.json({ ok: true });
 });
 
