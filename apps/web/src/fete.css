@@ -28,7 +28,13 @@
 }
 
 .banniere { animation: arrive .7s ease-out; }
-.voeu { background: linear-gradient(90deg, var(--color-or), #fff4e3, var(--color-or)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: brille 4s linear infinite; }
+/* Chaque fête a ses couleurs : le fond de la bannière, son bord, et le dégradé qui défile sur le vœu. */
+.banniere { border-color: var(--bord-fete); background: linear-gradient(135deg, var(--fond-1), var(--fond-2)); box-shadow: 0 0 28px color-mix(in srgb, var(--bord-fete) 45%, transparent); }
+.voeu { background: linear-gradient(90deg, var(--teinte-1), var(--teinte-2), var(--teinte-3), var(--teinte-1)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: brille 4s linear infinite; }
+:root[data-fete="nouvel-an"] .banniere { --bord-fete: #b794ff; --fond-1: #5b2a86; --fond-2: #14426b; --teinte-1: #ffe08b; --teinte-2: #ff8fb1; --teinte-3: #6fd3ff; }
+:root[data-fete="paques"] .banniere { --bord-fete: #ffb3c7; --fond-1: #8a3f66; --fond-2: #4a3a78; --teinte-1: #fff0a8; --teinte-2: #ffc2d6; --teinte-3: #c8f0b4; }
+:root[data-fete="pentecote"] .banniere { --bord-fete: #ff8a3d; --fond-1: #8f2a14; --fond-2: #4a1430; --teinte-1: #ffe08b; --teinte-2: #ffb347; --teinte-3: #ff8f70; }
+:root[data-fete="noel"] .banniere { --bord-fete: #f5c344; --fond-1: #12603f; --fond-2: #7a1f2b; --teinte-1: #ffe08b; --teinte-2: #ffffff; --teinte-3: #ff9a9a; }
 .dessin { animation: flotte 3s ease-in-out infinite alternate; }
 
 @keyframes tombe { to { transform: translate(var(--derive), calc(100vh + 40px)) rotate(540deg); } }
