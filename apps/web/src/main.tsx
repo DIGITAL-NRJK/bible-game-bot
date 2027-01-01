@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ConnexionAdmin, Invitations } from "./Admin";
+import { ClesAcces, ConnexionAdmin, Invitations } from "./Admin";
 import { auth } from "./client";
 import { Entree } from "./Entree";
 import "./style.css";
@@ -19,7 +19,14 @@ function App() {
         {isPending ? (
           <p className="text-center">Chargement…</p>
         ) : pageAdmin ? (
-          responsable ? <Invitations /> : <ConnexionAdmin />
+          responsable ? (
+            <>
+              <Invitations />
+              {role === "admin" && <ClesAcces />}
+            </>
+          ) : (
+            <ConnexionAdmin />
+          )
         ) : session ? (
           <Carte titre={`Bienvenue, ${session.user.name} !`}>
             <p className="text-sm">Tu es dans le groupe. Les quiz arrivent bientôt.</p>

@@ -1,7 +1,7 @@
 import { passkey } from "@better-auth/passkey";
 import { normaliserPseudo } from "@quiz/game";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { anonymous } from "better-auth/plugins";
 import type { Pool } from "pg";
 import { hacher, normaliserCode } from "./codes";
@@ -29,6 +29,9 @@ async function adminExiste(pool: Pool): Promise<boolean> {
   const resultat = await pool.query(`select 1 from "user" where role = 'admin' limit 1`);
   return resultat.rowCount !== 0;
 }
+
+// Toucher aux clés d'accès demande une identification récente : une session volée ne suffit pas.
+const FRAICHEUR_MS = 10 * 60 * 1000;
 
 export function creerAuth(env: Env, pool: Pool) {
   const url = new URL(env.APP_URL);
@@ -62,6 +65,24 @@ export function creerAuth(env: Env, pool: Pool) {
     advanced: { useSecureCookies: url.protocol === "https:", ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        const ajout = ctx.path === "/passkey/generate-register-options" || ctx.path === "/passkey/verify-registration";
+        const retrait = ctx.path === "/passkey/delete-passkey";
+        if (ajout || retrait) {
+          const session = await getSessionFromCtx(ctx);
+          // Sans session, seul l'amorçage du premier administrateur est possible (voir plus bas).
+          if (!session) return;
+          if (session.user.role !== "admin") {
+            throw new APIError("FORBIDDEN", { message: "Réservé à l'administrateur." });
+          }
+          if (Date.now() - new Date(session.session.createdAt).getTime() > FRAICHEUR_MS) {
+            throw new APIError("FORBIDDEN", { code: "IDENTIFICATION_ANCIENNE", message: "Confirme d'abord ton identité." });
+          }
+          if (retrait) {
+            const { rows } = await pool.query(`select count(*)::int as n from passkey where "userId" = $1`, [session.user.id]);
+            if (rows[0].n <= 1) throw new APIError("BAD_REQUEST", { message: "Impossible de retirer ta dernière clé." });
+          }
+          return;
+        }
         if (ctx.path !== "/sign-in/anonymous") return;
         if (!lirePseudo(ctx.headers)) {
           throw new APIError("BAD_REQUEST", { message: "Pseudo : 2 à 20 lettres ou chiffres." });

@@ -31,4 +31,4 @@ L'adresse du site doit être définitive avant de créer une passkey : une passk
 
 ## Reste à faire avant d'inviter les jeunes
 - Accord des parents et page d'information sur les données.
-- Ajouter une seconde passkey pour l'administrateur (appareil de secours).
+- Ajouter une clé de secours dans `/admin`, « Mes clés d'accès » (autre appareil ou autre gestionnaire de mots de passe).

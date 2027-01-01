@@ -36,6 +36,65 @@ export function ConnexionAdmin() {
   );
 }
 
+interface Cle { id: string; name?: string | null; createdAt: string | Date }
+
+export function ClesAcces() {
+  const [cles, setCles] = useState<Cle[]>([]);
+  const [erreur, setErreur] = useState("");
+  const [aConfirmer, setAConfirmer] = useState(false);
+
+  const charger = useCallback(async () => {
+    const { data } = await auth.passkey.listUserPasskeys();
+    setCles(data ?? []);
+  }, []);
+  useEffect(() => void charger(), [charger]);
+
+  function signaler(e: { code?: string; message?: string }, defaut: string) {
+    setAConfirmer(e.code === "IDENTIFICATION_ANCIENNE");
+    setErreur(e.code === "IDENTIFICATION_ANCIENNE" ? "Confirme d'abord ton identité, puis recommence." : defaut);
+  }
+  async function confirmer() {
+    const resultat = await auth.signIn.passkey();
+    if (resultat?.error) return setErreur("Identité non confirmée.");
+    setAConfirmer(false);
+    setErreur("");
+  }
+  async function ajouter() {
+    setErreur("");
+    const resultat = await auth.passkey.addPasskey({ name: "Clé de secours" });
+    if (resultat?.error) signaler(resultat.error, "Clé non ajoutée. Un appareil qui en a déjà une ne peut pas en créer une autre.");
+    await charger();
+  }
+  async function retirer(cle: Cle) {
+    if (!window.confirm("Retirer cette clé d'accès ? Elle ne permettra plus de se connecter.")) return;
+    setErreur("");
+    const resultat = await auth.passkey.deletePasskey({ id: cle.id });
+    if (resultat?.error) signaler(resultat.error, "Clé non retirée.");
+    await charger();
+  }
+
+  return (
+    <Carte titre="Mes clés d'accès">
+      {cles.length === 1 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Ajoute une clé de secours sur un autre appareil ou un autre gestionnaire de mots de passe : sans elle, perdre la
+          tienne bloque l'accès.
+        </p>
+      )}
+      <ul className="divide-y divide-slate-200 text-sm">
+        {cles.map((c) => (
+          <li key={c.id} className="flex justify-between gap-3 py-2">
+            <span>{c.name || "Clé d'accès"} · ajoutée le {new Date(c.createdAt).toLocaleDateString("fr-FR")}</span>
+            {cles.length > 1 && <button onClick={() => retirer(c)} className="text-red-700 underline">Retirer</button>}
+          </li>
+        ))}
+      </ul>
+      <Erreur message={erreur} />
+      {aConfirmer ? <Bouton onClick={confirmer}>Confirmer mon identité</Bouton> : <Bouton onClick={ajouter}>Ajouter une clé de secours</Bouton>}
+    </Carte>
+  );
+}
+
 export function Invitations() {
   const [liste, setListe] = useState<Invitation[]>([]);
   const [copie, setCopie] = useState("");
