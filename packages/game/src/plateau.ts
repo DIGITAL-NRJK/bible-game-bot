@@ -57,11 +57,14 @@ export interface Correction {
   solution: string;
   reference: string | null;
   lien: string | null;
+  /** Ce que chacun a répondu, montré à tous avec la correction. */
+  reponses: { id: string; pseudo: string; texte: string }[];
   /** Joueur qui a pris la case après l'échec. */
   vol: string | null;
 }
 
 export interface Partie {
+  reponses?: Correction["reponses"];
   code: string;
   hote: string;
   joueurs: Joueur[];
@@ -139,6 +142,7 @@ function tourSuivant(p: Partie, maintenant: number) {
 function demander(p: Partie, defi: Defi, theme: Theme | null = null) {
   p.phase = "tirage";
   p.demande = { defi, theme, niveau: actif(p).niveau };
+  p.reponses = [];
   p.enigme = null;
   p.correction = null;
   p.tentes = [];
@@ -247,12 +251,17 @@ function ecart<T>(a: readonly T[] | string, b: readonly T[] | string, pareil: (x
   return ligne[b.length]!;
 }
 
-const motProche = (x: string, y: string) => x === y || (y.length >= 5 && ecart(x, y) <= 1);
+// Des noms différents à une lettre près : écrire l'un pour l'autre n'est pas une faute de frappe.
+const NOMS = new Set("juda judas jude ammon amon aram abram joram joas joab simon simeon israel ismael haman hanan aman jonas jonan sara sarai".split(" "));
+const motProche = (x: string, y: string) => x === y || (!NOMS.has(x) && y.length >= 5 && ecart(x, y) <= 1);
 
 /** Verset entier : au plus un mot faux, oublié ou ajouté par tranche de dix. */
 export function estBonVerset(texte: string, verset: string): boolean {
   const attendu = mots(verset);
-  return ecart(mots(texte), attendu, motProche) <= Math.floor(attendu.length / 10);
+  const donne = mots(texte);
+  // La marge d'un mot sur dix ne couvre pas un autre personnage.
+  if (donne.some((m) => NOMS.has(m) && !attendu.includes(m))) return false;
+  return ecart(donne, attendu, motProche) <= Math.floor(attendu.length / 10);
 }
 
 export function estBonneReponse(e: Enigme, reponse: string): boolean {
@@ -274,10 +283,20 @@ export function estBonneReponse(e: Enigme, reponse: string): boolean {
   }
 }
 
+// Une liste à ranger arrive en JSON.
+function ordreLisible(reponse: string): string {
+  try {
+    const liste: unknown = JSON.parse(reponse);
+    return Array.isArray(liste) ? liste.join(", ") : reponse;
+  } catch {
+    return reponse;
+  }
+}
+
 function corriger(p: Partie, juste: boolean, vol: string | null, maintenant: number) {
   const e = p.enigme!;
   p.phase = "correction";
-  p.correction = { juste, vol, reference: e.reference, lien: e.lien ?? null, solution: e.genre === "ordre" ? (JSON.parse(e.solution) as string[]).join(", ") : e.solution };
+  p.correction = { juste, vol, reponses: p.reponses ?? [], reference: e.reference, lien: e.lien ?? null, solution: e.genre === "ordre" ? (JSON.parse(e.solution) as string[]).join(", ") : e.solution };
   p.echeance = maintenant + DELAI.correction;
 }
 
@@ -285,11 +304,16 @@ export function repondre(p: Partie, id: string, reponse: string, maintenant: num
   if (p.phase !== "question" && p.phase !== "vol") refuser("Aucune question en cours.");
   const j = actif(p);
   const juste = estBonneReponse(p.enigme!, reponse);
+  const noterReponse = (joueur: Joueur) => {
+    const texte = p.enigme!.genre === "ordre" ? ordreLisible(reponse) : reponse;
+    (p.reponses ??= []).push({ id: joueur.id, pseudo: joueur.pseudo, texte: texte.slice(0, 1500) });
+  };
   if (p.phase === "vol") {
     const voleur = p.joueurs.find((x) => x.id === id);
     if (!voleur || voleur === j) refuser("Tu ne peux pas reprendre cette question.");
     if (p.tentes.includes(id)) refuser("Tu as déjà tenté.");
     p.tentes.push(id);
+    noterReponse(voleur!);
     if (juste) {
       voleur!.case = Math.min(FIN, voleur!.case + 1);
       noter(p, `${voleur!.pseudo} reprend la question et avance d'une case.`);
@@ -299,6 +323,7 @@ export function repondre(p: Partie, id: string, reponse: string, maintenant: num
     return;
   }
   if (j.id !== id) refuser("Ce n'est pas ton tour.");
+  noterReponse(j);
   noter(p, `${j.pseudo} ${juste ? "réussit" : "rate"} le défi.`);
   if (p.boss) {
     if (juste) p.boss.justes += 1;

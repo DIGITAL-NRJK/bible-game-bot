@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CASES, DEFIS, demarrer, estBonVerset, expirer, FIN, lancer, nouvellePartie, poser, rejoindre, repondre, suite, vuePour,
+  CASES, DEFIS, demarrer, estBonneReponse, estBonVerset, expirer, FIN, lancer, nouvellePartie, poser, rejoindre, repondre, suite, vuePour,
   type Enigme, type Partie,
 } from "../src";
 
@@ -92,5 +92,19 @@ describe("plateau", () => {
     const verset = "Car Dieu a tant aimé le monde qu'il a donné son Fils unique";
     expect(estBonVerset("car dieu a tant aime le monde quil a donné son fil unique", verset)).toBe(true);
     expect(estBonVerset("Car Dieu a tant aimé le monde", verset)).toBe(false);
+  });
+});
+
+describe("noms proches", () => {
+  const trous = (solution: string) => ({ cle: "1", genre: "trous" as const, enonce: "", reference: null, solution });
+
+  it("ne confond pas deux noms à une lettre près", () => {
+    expect(estBonneReponse(trous("Judas"), "Juda")).toBe(false);
+    expect(estBonneReponse(trous("Israël"), "Ismaël")).toBe(false);
+    expect(estBonneReponse(trous("Siméon"), "Simon")).toBe(false);
+    expect(estBonneReponse(trous("sondes"), "sonde")).toBe(true);
+    const verset = "Alors Juda dit à ses frères : Que gagnerons-nous à tuer notre frère ?";
+    expect(estBonVerset(verset, verset)).toBe(true);
+    expect(estBonVerset(verset.replace("Juda", "Judas"), verset)).toBe(false);
   });
 });
