@@ -74,7 +74,7 @@ export function ClesAcces() {
   }
 
   return (
-    <Carte titre="Mes clés d'accès">
+    <Carte titre="Mes clés d'accès" className="lg:col-start-1 lg:row-start-2">
       {cles.length === 1 && (
         <p className="rounded-lg border border-amber-400/50 bg-amber-950/60 p-3 text-sm text-amber-100">
           Ajoute une clé de secours sur un autre appareil ou un autre gestionnaire de mots de passe : sans elle, perdre la
@@ -148,7 +148,7 @@ export function Invitations() {
 
   return (
     <>
-      <Carte titre="Nouveau groupe">
+      <Carte titre="Nouveau groupe" className="lg:col-start-1 lg:row-start-1">
         <form onSubmit={creer} className="space-y-3">
           <Champ etiquette="Nom du groupe" name="libelle" required maxLength={60} placeholder="Jeunes 15-17 ans" />
           <Champ etiquette="Places maximum" name="places" type="number" min={1} max={300} defaultValue={30} required />
@@ -156,7 +156,7 @@ export function Invitations() {
         </form>
         <Erreur message={erreur} />
       </Carte>
-      <Carte titre="Liens d'invitation">
+      <Carte titre="Liens d'invitation" className="lg:col-span-2 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         {liste.length === 0 && <p className="text-sm text-doux">Aucun lien.</p>}
         <ul className="divide-y divide-white/10">
           {liste.map((i) => (
@@ -188,6 +188,9 @@ export function Invitations() {
 interface Joueur { id: string; pseudo: string; repere: string; arrive_le: string; vu_le: string; en_attente: boolean; groupe: string | null }
 
 const jour = (date: string) => new Date(date).toLocaleDateString("fr-FR");
+
+// Sur ordinateur, la liste des participants se lit en colonnes.
+const COLONNES = "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.5rem_5.5rem_21rem] lg:items-center lg:gap-x-3";
 
 export function Participants() {
   const [liste, setListe] = useState<Joueur[] | null>(null);
@@ -236,7 +239,7 @@ export function Participants() {
   const visibles = liste?.filter((j) => j.repere.toLowerCase().includes(recherche.trim().toLowerCase()));
 
   return (
-    <Carte titre={`Participants${liste ? ` (${liste.length})` : ""}`}>
+    <Carte titre={`Participants${liste ? ` (${liste.length})` : ""}`} className="lg:col-span-3 lg:row-start-3">
       <Champ etiquette="Chercher un pseudo" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
       <Erreur message={erreur} />
       {aConfirmer && <Bouton onClick={confirmer}>Confirmer mon identité</Bouton>}
@@ -247,13 +250,24 @@ export function Participants() {
         </p>
       )}
       {visibles?.length === 0 && <p className="text-sm text-doux">Aucun participant.</p>}
-      <ul className="max-h-96 divide-y divide-white/10 overflow-y-auto">
+      {Boolean(visibles?.length) && (
+        <div aria-hidden className={`hidden border-b border-white/10 pb-2 text-xs font-bold uppercase text-doux ${COLONNES}`}>
+          <span>Pseudo</span><span>Groupe</span><span>Arrivé</span><span>Vu</span><span>Actions</span>
+        </div>
+      )}
+      <ul className="max-h-96 divide-y divide-white/10 overflow-y-auto lg:max-h-[70vh]">
         {visibles?.map((j) => (
-          <li key={j.id} className="space-y-1 py-3 text-sm">
-            <strong>{j.repere}</strong>
-            <span className="block text-doux">{j.groupe ?? "Groupe non noté"} · arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
-            {j.en_attente && <span className="block font-bold text-or-clair">En attente de ton accord</span>}
-            <span className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-or underline">
+          <li key={j.id} className={`space-y-1 py-3 text-sm lg:space-y-0 lg:py-2 ${COLONNES}`}>
+            <span className="block">
+              <strong>{j.repere}</strong>
+              {j.en_attente && <span className="hidden font-bold text-or-clair lg:block">En attente de ton accord</span>}
+            </span>
+            <span className="block text-doux lg:hidden">{j.groupe ?? "Groupe non noté"} · arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
+            <span className="hidden text-doux lg:block">{j.groupe ?? "Groupe non noté"}</span>
+            <span className="hidden text-doux lg:block">{jour(j.arrive_le)}</span>
+            <span className="hidden text-doux lg:block">{jour(j.vu_le)}</span>
+            {j.en_attente && <span className="block font-bold text-or-clair lg:hidden">En attente de ton accord</span>}
+            <span className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-or underline lg:pt-0">
               {j.en_attente ? (
                 <>
                   <button onClick={() => void agir(() => api(`/admin/joueurs/${j.id}/accepter`, { method: "POST" }))}>Accepter</button>

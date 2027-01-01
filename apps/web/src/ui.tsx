@@ -5,8 +5,8 @@ const TONS = {
   violet: "border-[#8d66b0] bg-linear-to-br from-[#4a2d68] to-[#2a2140]",
 };
 
-export const Carte = ({ titre, ton = "nuit", children }: { titre: string; ton?: keyof typeof TONS; children: ReactNode }) => (
-  <section className={`rounded-2xl border p-5 shadow-[0_10px_24px_#0005] ${TONS[ton]}`}>
+export const Carte = ({ titre, ton = "nuit", className = "", children }: { titre: string; ton?: keyof typeof TONS; className?: string; children: ReactNode }) => (
+  <section className={`rounded-2xl border p-5 shadow-[0_10px_24px_#0005] ${TONS[ton]} ${className}`}>
     <Titre>{titre}</Titre>
     <div className="space-y-3">{children}</div>
   </section>
