@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { hacher, normaliserCode } from "../src/codes";
+import { purger } from "../src/purge";
 
 const url = process.env.DATABASE_URL_TEST;
 const ORIGINE = "http://localhost:8787";
@@ -15,10 +16,10 @@ const contexte = { waitUntil: (p: Promise<unknown>) => void attentes.push(p), pa
 const appeler = (chemin: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
   app.fetch(new Request(ORIGINE + chemin, { ...init, headers: { origin: ORIGINE, ...init.headers } }), env, contexte as never);
 
-const entrer = (code: string, pseudo = "Élie") =>
+const entrer = (code: string, pseudo = "Élie", accord = "oui") =>
   appeler("/api/auth/sign-in/anonymous", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-code-invitation": code, "x-pseudo": encodeURIComponent(pseudo) },
+    headers: { "content-type": "application/json", "x-code-invitation": code, "x-pseudo": encodeURIComponent(pseudo), "x-accord": accord },
     body: "{}",
   });
 const cookie = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
@@ -45,6 +46,8 @@ describe.skipIf(!url)("API", () => {
   });
 
   it("laisse entrer un jeune avec le code, dans la limite des places", async () => {
+    // Sans accord : refusé, et la place du lien n'est pas consommée.
+    expect((await entrer(code, "Élie", "non")).status).toBe(400);
     const r = await entrer("abcde fghjk");
     expect(r.status).toBe(200);
     const moi = await appeler("/api/auth/get-session", { headers: { cookie: cookie(r) } });
@@ -135,5 +138,21 @@ describe.skipIf(!url)("API", () => {
     await cle("cle-2");
     expect((await retirer(ancienne, "cle-2")).status).toBe(403);
     expect((await retirer(recente, "cle-2")).status).toBe(200);
+  });
+
+  it("note l'accord et supprime les seuls joueurs inactifs depuis 12 mois", async () => {
+    const accord = await pool.query(`select "accordLe" from "user" where name = 'Élie'`);
+    expect(accord.rows[0].accordLe).not.toBeNull();
+
+    const ajouter = (id: string, role: string) =>
+      pool.query(`insert into "user" (id, name, email, "emailVerified", role, "updatedAt") values ($1, $1, $1 || '@x.invalid', false, $2, now() - interval '13 months')`, [id, role]);
+    await ajouter("parti", "joueur");
+    await ajouter("revenu", "joueur");
+    await ajouter("vieil-admin", "admin");
+    await pool.query(`insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('r', 'r', 'revenu', now() + interval '1 day', now())`);
+
+    expect(await purger(pool)).toBe(1);
+    const restants = await pool.query(`select id from "user" where id in ('parti', 'revenu', 'vieil-admin') order by id`);
+    expect(restants.rows.map((l) => l.id)).toEqual(["revenu", "vieil-admin"]);
   });
 });

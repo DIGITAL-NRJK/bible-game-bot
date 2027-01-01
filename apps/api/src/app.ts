@@ -29,6 +29,8 @@ app.use(async (c, next) => {
 
 app.get("/sante", (c) => c.json({ ok: true }));
 
+app.get("/contact", (c) => c.json({ email: c.env.CONTACT_EMAIL ?? null }));
+
 // Une connexion par requête : un Worker ne peut pas la réutiliser d'une requête à l'autre.
 app.use(async (c, next) => {
   const pool = new Pool({ connectionString: c.env.DATABASE_URL, max: 3 });

@@ -16,5 +16,7 @@
   ],
   // APP_URL = adresse publique du site. Les secrets passent par `wrangler secret put`.
   "vars": { "APP_URL": "https://quiz-biblique.gdj.workers.dev" },
+  // Suppression nocturne des comptes inactifs depuis 12 mois.
+  "triggers": { "crons": ["0 3 * * *"] },
   "observability": { "enabled": true }
 }
