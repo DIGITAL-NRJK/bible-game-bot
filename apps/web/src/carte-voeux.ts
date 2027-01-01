@@ -51,14 +51,14 @@ export async function dessinerVoeux(banniere: HTMLElement, contenu: CarteVoeux):
   // Deux passes : la première mesure la hauteur, la seconde peint.
   function composer(peindre: boolean) {
     let y = MARGE + 60;
-    const ecrire = (texte: string, taille: number, graisse: number, teinte: string | CanvasGradient, max = utile, x = centre) => {
+    const ecrire = (texte: string, taille: number, graisse: number, teinte: string | CanvasGradient) => {
       c.font = `${graisse} ${taille}px ${POLICE}`;
       c.textAlign = "center";
       c.textBaseline = "top";
-      for (const ligne of lignes(c, texte, max)) {
+      for (const ligne of lignes(c, texte, utile)) {
         if (peindre) {
           c.fillStyle = teinte;
-          c.fillText(ligne, x, y);
+          c.fillText(ligne, centre, y);
         }
         y += taille * 1.3;
       }
@@ -67,23 +67,19 @@ export async function dessinerVoeux(banniere: HTMLElement, contenu: CarteVoeux):
     ecrire(contenu.emojis, 76, 400, "#fff");
     y += 30;
 
-    // Le dessin à gauche du vœu, comme à l'écran.
+    // Le dessin au-dessus, pour que le vœu reste centré comme le reste.
     const taille = 190;
+    if (peindre) c.drawImage(dessin, centre - taille / 2, y, taille, taille);
+    y += taille + 30;
     c.font = `900 88px ${POLICE}`;
-    const titre = lignes(c, contenu.voeu, utile - taille - 40);
+    const titre = lignes(c, contenu.voeu, utile);
     const largeurTitre = Math.max(...titre.map((l) => c.measureText(l).width));
-    const gauche = centre - (taille + 40 + largeurTitre) / 2;
-    const hauteurTitre = titre.length * 88 * 1.3;
-    const bloc = Math.max(taille, hauteurTitre);
-    const degrade = c.createLinearGradient(gauche + taille, 0, gauche + taille + 40 + largeurTitre, 0);
+    const degrade = c.createLinearGradient(centre - largeurTitre / 2, 0, centre + largeurTitre / 2, 0);
     degrade.addColorStop(0, couleur("--teinte-1"));
     degrade.addColorStop(0.5, couleur("--teinte-2"));
     degrade.addColorStop(1, couleur("--teinte-3"));
-    const debut = y;
-    if (peindre) c.drawImage(dessin, gauche, debut + (bloc - taille) / 2, taille, taille);
-    y = debut + (bloc - hauteurTitre) / 2;
-    ecrire(titre.join("\n"), 88, 900, degrade, utile, gauche + taille + 40 + largeurTitre / 2);
-    y = debut + bloc + 40;
+    ecrire(titre.join("\n"), 88, 900, degrade);
+    y += 40;
 
     ecrire(`«\u00a0${contenu.verset}\u00a0»`, 46, 400, couleur("--color-creme"));
     ecrire(`📖 ${contenu.reference}`, 46, 700, couleur("--color-or-clair"));

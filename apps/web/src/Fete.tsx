@@ -149,8 +149,9 @@ const EMOJIS: Record<Active, { avant: string; apres: string; verset: string }> =
   noel: { avant: "🎄⭐", apres: "🎁✨", verset: "👶" },
 };
 
+// « v » : WhatsApp garde l'aperçu d'un lien déjà envoyé ; augmenter ce numéro quand les images changent.
 // Une page par fête (public/voeux) dont l'aperçu est l'image des vœux : WhatsApp l'affiche avec un lien à toucher.
-const pageVoeux = (fete: Active) => `${window.location.origin}/voeux/${fete}`;
+const pageVoeux = (fete: Active) => `${window.location.origin}/voeux/${fete}?v=2`;
 
 // « api.whatsapp.com » et non « wa.me », qui peut abîmer les émojis.
 const lienWhatsApp = (fete: Active) => {
@@ -228,10 +229,8 @@ export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: st
   return (
     <div key={fete} ref={banniere} className="banniere mx-auto max-w-xl space-y-3 rounded-2xl border-2 p-4 text-center">
       <p aria-hidden className="text-2xl">{EMOJIS[fete].avant} {EMOJIS[fete].apres}</p>
-      <div className="flex items-center justify-center gap-3">
-        <svg aria-hidden viewBox="0 0 64 64" className="dessin h-14 w-14 shrink-0">{DESSINS[fete]}</svg>
-        <p className="voeu text-3xl font-black leading-tight">{voeu()}</p>
-      </div>
+      <svg aria-hidden viewBox="0 0 64 64" className="dessin mx-auto h-14 w-14">{DESSINS[fete]}</svg>
+      <p className="voeu text-3xl font-black leading-tight">{voeu()}</p>
       <p className="text-sm text-creme">« {verset} » <span className="whitespace-nowrap font-bold text-or-clair">📖 {reference}</span></p>
       {message && <p className="whitespace-pre-line break-words rounded-xl bg-case px-3 py-2 text-sm font-semibold">📣 {message}</p>}
       <Erreur message={erreur} />
