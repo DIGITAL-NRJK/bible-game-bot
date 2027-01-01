@@ -106,4 +106,34 @@ describe.skipIf(!url)("API", () => {
     expect((await entrer(cree.code, "Paul")).status).toBe(403);
     expect((await entrer(neuf.code, "Paul")).status).toBe(200);
   });
+
+  it("protège l'ajout et le retrait des clés d'accès", async () => {
+    const connecter = async (id: string, role: string, age: string) => {
+      await pool.query(`insert into "user" (id, name, email, "emailVerified", role) values ($1, $1, $1 || '@admin.invalid', false, $2) on conflict (id) do nothing`, [id, role]);
+      const jeton = `jeton-${id}-${age.replace(/\W/g, "")}`;
+      await pool.query(
+        `insert into session (id, token, "userId", "expiresAt", "createdAt", "updatedAt") values ($1, $1, $2, now() + interval '1 day', now() - $3::interval, now())`,
+        [jeton, id, age],
+      );
+      const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update(jeton).digest("base64");
+      return { cookie: `better-auth.session_token=${encodeURIComponent(`${jeton}.${signature}`)}`, "content-type": "application/json" };
+    };
+    const options = (headers: Record<string, string>) => appeler("/api/auth/passkey/generate-register-options", { headers });
+    const retirer = (headers: Record<string, string>, id: string) =>
+      appeler("/api/auth/passkey/delete-passkey", { method: "POST", headers, body: JSON.stringify({ id }) });
+    const cle = (id: string) =>
+      pool.query(`insert into passkey (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") values ($1, 'x', 'chef', $1, 0, 'singleDevice', false)`, [id]);
+
+    expect((await options(await connecter("joueur1", "joueur", "0 minutes"))).status).toBe(403);
+    const ancienne = await connecter("chef", "admin", "1 day");
+    const recente = await connecter("chef", "admin", "0 minutes");
+    expect((await options(ancienne)).status).toBe(403);
+    expect((await options(recente)).status).toBe(200);
+
+    await cle("cle-1");
+    expect((await retirer(recente, "cle-1")).status).toBe(400);
+    await cle("cle-2");
+    expect((await retirer(ancienne, "cle-2")).status).toBe(403);
+    expect((await retirer(recente, "cle-2")).status).toBe(200);
+  });
 });
