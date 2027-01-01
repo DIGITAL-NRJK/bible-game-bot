@@ -6,10 +6,10 @@ import { niveauValide, Refus } from "./jeu";
 
 type Liaisons = { Bindings: Env; Variables: { pool: Pool; auth: ReturnType<typeof creerAuth>; moi: string } };
 
-// Sans les lettres et chiffres qui se confondent : le code se dicte.
-const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+// Sans les caractères qui se confondent (I, O, 0, 1) : le code se dicte. 32 caractères, pour un tirage sans biais.
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE = new RegExp(`^[${ALPHABET}]{6}$`);
-const nouveauCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((n) => ALPHABET[n % ALPHABET.length]).join("");
+const nouveauCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((n) => ALPHABET.charAt(n & 31)).join("");
 
 interface Joueur {
   id: string;
