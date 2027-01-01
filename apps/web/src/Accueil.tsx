@@ -78,7 +78,7 @@ const CARTE_THEME =
 function CarteTheme({ theme, nom, choisir }: { theme: string; nom: string; choisir: () => void }) {
   return (
     <button onClick={choisir} className={`${CARTE_THEME} flex flex-col`}>
-      <Illustration theme={theme} className="h-24 w-full" />
+      <Illustration theme={theme} className="aspect-video w-full" />
       <span className="flex flex-1 flex-col justify-between gap-2 p-2.5">
         <span className="font-bold leading-tight">{nom}</span>
         <span aria-hidden className="rounded-lg bg-or py-1.5 text-center text-sm font-bold text-encre">Jouer →</span>
@@ -97,10 +97,10 @@ function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: stri
 
   if (choisi) {
     return (
-      <div className="space-y-3">
+      <div className="mx-auto max-w-lg space-y-3">
         <button onClick={() => setChoisi(null)} className="text-sm text-doux">← Retour</button>
         <section className="overflow-hidden rounded-2xl border border-[#a28a58] bg-panneau">
-          <Illustration theme={choisi.theme} className="h-40 w-full" />
+          <Illustration theme={choisi.theme} className="aspect-video w-full" />
           <div className="space-y-3 p-4">
             <h2 className="text-2xl font-extrabold">{choisi.nom}</h2>
             <p className="text-sm text-doux">Jusqu'à 10 questions. Choisis ton niveau.</p>
@@ -126,11 +126,11 @@ function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: stri
 
   return (
     <div className="space-y-5">
-      <button onClick={choisir("tout", "Toute la Bible")} className={`${CARTE_THEME} relative block w-full`}>
-        <Illustration theme="tout" className="h-48 w-full" />
-        <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-[#101b2d] to-transparent p-3 pt-10">
+      <button onClick={choisir("tout", "Toute la Bible")} className={`${CARTE_THEME} relative block w-full lg:flex lg:items-center`}>
+        <Illustration theme="tout" className="h-48 w-full lg:aspect-video lg:h-auto lg:w-1/2" />
+        <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-[#101b2d] to-transparent p-3 pt-10 lg:static lg:flex-1 lg:flex-col lg:items-start lg:justify-center lg:gap-6 lg:bg-none lg:p-8">
           <span>
-            <span className="block text-2xl font-black uppercase tracking-tight text-or-clair">Toute la Bible</span>
+            <span className="block text-2xl font-black uppercase tracking-tight text-or-clair lg:text-4xl">Toute la Bible</span>
             <span className="block text-sm">Quiz solo, 10 questions</span>
           </span>
           <span aria-hidden className="rounded-lg bg-or px-3 py-2 text-sm font-bold text-encre">Jouer →</span>
@@ -141,7 +141,7 @@ function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: stri
         return (
           <section key={testament}>
             <Titre>{nom}</Titre>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <CarteTheme theme={testament} nom={testament === "ancien" ? "Tout l'Ancien" : "Tout le Nouveau"} choisir={choisir(testament, nom)} />
               {/* Les questions « diverses » se jouent avec tout le testament. */}
               {categories
@@ -183,7 +183,7 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
   }
 
   return (
-    <>
+    <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       <Carte titre="Mes défis" ton="violet">
         <Erreur message={erreur} />
         {defis.length === 0 && <p className="text-sm">Aucun défi pour le moment.</p>}
@@ -243,7 +243,7 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
           </a>
         )}
       </Carte>
-    </>
+    </div>
   );
 }
 
@@ -315,10 +315,16 @@ export function Accueil() {
   const [categories, setCategories] = useState<Categorie[]>([]);
   useEffect(() => void api<Categorie[]>("/jeu/themes").then(setCategories, () => {}), []);
 
-  if (partie) return <Partie id={partie} quitter={() => setPartie(null)} />;
+  if (partie) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <Partie id={partie} quitter={() => setPartie(null)} />
+      </div>
+    );
+  }
   return (
     <>
-      <nav className="flex gap-1">
+      <nav className="mx-auto flex max-w-xl gap-1">
         {(Object.keys(ONGLETS) as Onglet[]).map((cle) => (
           <button
             key={cle}
@@ -332,8 +338,10 @@ export function Accueil() {
       </nav>
       {onglet === "jouer" && <Solo categories={categories} jouer={setPartie} />}
       {onglet === "defis" && <Defis categories={categories} jouer={setPartie} />}
-      {onglet === "classement" && <Classement categories={categories} />}
-      {onglet === "reglages" && <Reglages />}
+      <div className="mx-auto max-w-xl empty:hidden">
+        {onglet === "classement" && <Classement categories={categories} />}
+        {onglet === "reglages" && <Reglages />}
+      </div>
     </>
   );
 }

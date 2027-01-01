@@ -15,9 +15,12 @@ function App() {
   const responsable = role === "admin" || role === "animateur";
   const pageDonnees = window.location.pathname.startsWith("/confidentialite");
 
+  // Seul l'accueil d'un joueur a besoin de toute la largeur d'un grand écran.
+  const large = session && !pageAdmin && !pageDonnees;
+
   return (
     <main className="min-h-screen px-5 py-6">
-      <div className="mx-auto max-w-md space-y-4">
+      <div className={`mx-auto max-w-md space-y-4 ${large ? "md:max-w-2xl lg:max-w-5xl" : ""}`}>
         <h1 className="text-center text-2xl font-black tracking-tight text-or">📖 Quiz biblique</h1>
         {pageDonnees ? (
           <Confidentialite />
