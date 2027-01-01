@@ -9,6 +9,9 @@ Application privée pour un groupe de jeunes. Connexion sur invitation, quiz sol
 - `db/` : schéma Neon et migrations
 - la racine : bot Telegram (encore sur Supabase)
 
+## Plateau « La Traversée »
+Une partie = un Durable Object (`apps/api/src/partie-do.ts`), effacé après la partie. Les règles sont dans `packages/game/src/plateau.ts`. Tant qu'un format (« Qui a dit ? », Boss Final) n'a pas de questions, un QCM le remplace.
+
 ## Invitations
 Dans `/admin`, un lien par groupe, sans date de fin, avec un plafond de joueurs modifiable. « Remplacer » coupe un lien qui circule trop sans exclure les inscrits. Changer `BETTER_AUTH_SECRET` oblige à remplacer les liens pour pouvoir les recopier.
 

@@ -1,5 +1,5 @@
 // Moteur de questions : aucune dépendance à une requête HTTP, utilisable aussi depuis un Durable Object.
-import { bonneReponse, corriger, dureeMs, MARGE_MS, NB_QUESTIONS, pointsPour, presenter, TYPES_QUIZ, type Question } from "@quiz/game";
+import { bonneReponse, corriger, dureeMs, MARGE_MS, NB_QUESTIONS, pointsPour, presenter, THEMES_BOSS, TYPES_QUIZ, type Question } from "@quiz/game";
 import type { Pool, PoolClient } from "pg";
 
 export class Refus extends Error {
@@ -26,7 +26,9 @@ export async function transaction<T>(pool: Pool, travail: (db: PoolClient) => Pr
 }
 
 /** Un thème est « tout », un testament (« ancien », « nouveau ») ou le nom court d'une catégorie. */
-export const filtreTheme = (parametre: string) => `(${parametre} = 'tout' or c.testament = ${parametre} or c.slug = ${parametre})`;
+export const filtreTheme = (parametre: string) =>
+  // « tout » veut dire toute la Bible : la culture chrétienne du Boss Final reste à part.
+  `((${parametre} = 'tout' and coalesce(c.slug, '') not in (${THEMES_BOSS.map((t) => `'${t}'`).join(", ")})) or c.testament = ${parametre} or c.slug = ${parametre})`;
 
 export async function themeValide(db: Pool | PoolClient, theme: unknown): Promise<string> {
   if (theme === "tout" || theme === "ancien" || theme === "nouveau") return theme;
