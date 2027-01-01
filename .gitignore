@@ -4,3 +4,6 @@ node_modules/
 .dev.vars
 dist/
 .wrangler/
+
+# Fichiers avec les reponses, jamais dans le depot public
+corrections-privees/
