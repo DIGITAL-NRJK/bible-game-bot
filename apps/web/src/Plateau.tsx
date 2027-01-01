@@ -1,6 +1,8 @@
 import { CASES, DEFIS, MIN_JOUEURS, type Defi, type TypeCase, type Vue } from "@quiz/game";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./client";
+import { LirePassage } from "./Passage";
+import { aDesTrous, motsSaisis, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
 const NIVEAUX = ["Facile", "Moyen", "Difficile"];
@@ -39,16 +41,12 @@ const Pion = ({ index }: { index: number }) => (
   <span className={`inline-block h-3 w-3 shrink-0 rounded-full border border-white ${PIONS[index]}`} />
 );
 
-// Seuls ces sites sont proposés. L'adresse est recomposée à partir d'un début fixe, jamais reprise telle quelle.
-const SITES = [
-  ["https://www.gotquestions.org/", "Pour aller plus loin (GotQuestions)"],
-  ["https://www.bible.com/", "Lire le passage"],
-] as const;
+// Seul GotQuestions sort de l'appli. L'adresse est recomposée à partir d'un début fixe, jamais reprise telle quelle.
+const ARTICLES = "https://www.gotquestions.org/";
 
 function Lecture({ url }: { url: string | null }) {
-  const site = SITES.find(([debut]) => url?.startsWith(debut));
-  if (!url || !site) return null;
-  return <a href={`${site[0]}${url.slice(site[0].length)}`} target="_blank" rel="noopener noreferrer" className="text-sm text-or underline">{site[1]}</a>;
+  if (!url?.startsWith(ARTICLES)) return null;
+  return <a href={`${ARTICLES}${url.slice(ARTICLES.length)}`} target="_blank" rel="noopener noreferrer" className="block text-sm text-or underline">Pour aller plus loin (GotQuestions)</a>;
 }
 
 function Grille({ vue }: { vue: Vue }) {
@@ -109,15 +107,16 @@ function Enigme({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
     return () => clearInterval(minuterie);
   }, []);
 
+  const aTrous = e.genre === "trous" && aDesTrous(e.enonce);
   function taper(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault();
-    repondre(String(new FormData(evenement.currentTarget).get("reponse")));
+    repondre(aTrous ? motsSaisis(evenement.currentTarget) : String(new FormData(evenement.currentTarget).get("reponse")));
   }
 
   return (
     <div className="space-y-3">
-      {e.genre === "trous" && <p className="text-sm text-doux">{e.reference} : écris les mots qui manquent.</p>}
-      <p className="font-medium">{e.enonce}</p>
+      {e.genre === "trous" && <p className="text-sm text-doux">{e.reference} : complète le verset.</p>}
+      {!(aTrous && aMoi) && <p className="font-medium">{e.enonce}</p>}
       {e.indices && (
         <ul className="list-disc pl-5 text-sm">
           {e.indices.slice(0, indices).map((x) => <li key={x}>{x}</li>)}
@@ -133,7 +132,9 @@ function Enigme({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
         e.choix.map((x) => <Bouton key={x} secondaire onClick={() => repondre(x)}>{x}</Bouton>)
       ) : (
         <form onSubmit={taper} className="space-y-3">
-          {e.genre === "verset" ? (
+          {aTrous ? (
+            <Trous enonce={e.enonce} />
+          ) : e.genre === "verset" ? (
             <label className="block text-sm font-medium">
               Le verset
               <textarea name="reponse" required rows={5} maxLength={1500} className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme" />
@@ -196,6 +197,7 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
           {aMoi && <Bouton onClick={() => envoyer({ action: "suite" })}>Continuer</Bouton>}
         </div>
       )}
+      <LirePassage reference={vue.correction?.reference} />
       {vue.phase === "fini" && <p className="text-center text-2xl font-extrabold">👑 {vue.gagnant} gagne !</p>}
       {vue.journal[0] && <p className="text-xs text-doux">{vue.journal[0]}</p>}
     </Carte>
