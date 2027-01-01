@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./client";
+import { Comparaison } from "./Comparaison";
 import { LirePassage } from "./Passage";
 import { aDesTrous, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
@@ -123,10 +124,16 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
       <Erreur message={erreur} />
       {correction ? (
         <div className="space-y-2" role="status">
-          <p className={`rounded-lg p-3 font-semibold border ${correction.juste ? "border-green-400/50 bg-green-950/60 text-green-100" : "border-red-400/50 bg-red-950/60 text-red-100"}`}>
-            {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps && donnee ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
-          </p>
-          {!correction.juste && correction.a_temps && donnee && <p className="text-sm text-doux">Ta réponse : {donnee}</p>}
+          {correction.juste ? (
+            <p className="rounded-xl border border-emerald-400/50 bg-emerald-950/60 p-3 font-semibold text-emerald-100">
+              Bravo ! +{correction.points} points. Réponse : {correction.bonne_reponse}
+            </p>
+          ) : (
+            <>
+              <p className="font-bold">{correction.a_temps && donnee ? "Raté." : "Temps écoulé."}</p>
+              <Comparaison donnees={[{ qui: "Ta réponse", texte: donnee }]} bonne={correction.bonne_reponse} />
+            </>
+          )}
           {correction.reference && <p className="text-sm">📖 {correction.reference}</p>}
           {correction.contexte && <p className="text-sm">{correction.contexte}</p>}
           <LirePassage reference={correction.reference} />

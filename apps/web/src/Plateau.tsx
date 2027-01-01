@@ -1,6 +1,7 @@
 import { CASES, DEFIS, MIN_JOUEURS, type Defi, type TypeCase, type Vue } from "@quiz/game";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./client";
+import { Comparaison } from "./Comparaison";
 import { LirePassage } from "./Passage";
 import { aDesTrous, motsSaisis, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
@@ -203,9 +204,16 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
       )}
       {vue.correction && (
         <div className="space-y-2" role="status">
-          <p className={`rounded-xl border p-3 text-sm font-semibold ${vue.correction.juste ? "border-emerald-400/50 bg-emerald-950/60 text-emerald-100" : "border-red-400/50 bg-red-950/60 text-red-100"}`}>
-            {vue.correction.juste ? "Bravo !" : vue.correction.vol ? `${vue.correction.vol} reprend la question.` : "Raté."} Réponse : {vue.correction.solution}
-          </p>
+          <p className="font-bold">{vue.correction.juste ? "Bravo !" : vue.correction.vol ? `${vue.correction.vol} reprend la question.` : "Raté."}</p>
+          <Comparaison
+            bonne={vue.correction.solution}
+            donnees={(vue.correction.reponses ?? []).map((r, i) => ({
+              qui: r.id === vue.moi ? "Ta réponse" : `Réponse de ${r.pseudo}`,
+              texte: r.texte,
+              // Seul le dernier à répondre peut avoir eu juste.
+              juste: i === vue.correction!.reponses.length - 1 && (vue.correction!.juste || vue.correction!.vol !== null),
+            }))}
+          />
           {vue.correction.reference && <p className="text-sm">📖 {vue.correction.reference}</p>}
           <Lecture url={vue.correction.lien} />
           {aMoi && <Bouton onClick={() => envoyer({ action: "suite" })}>Continuer</Bouton>}
