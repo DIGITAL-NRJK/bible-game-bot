@@ -180,6 +180,9 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
             {vue.correction.juste ? "Bravo !" : vue.correction.vol ? `${vue.correction.vol} reprend la question.` : "Raté."} Réponse : {vue.correction.solution}
           </p>
           {vue.correction.reference && <p className="text-sm">📖 {vue.correction.reference}</p>}
+          {vue.correction.lien && <a href={vue.correction.lien} target="_blank" rel="noopener noreferrer" className="text-sm underline">
+            {new URL(vue.correction.lien).hostname === "www.gotquestions.org" ? "Pour aller plus loin (GotQuestions)" : "Lire le passage"}
+          </a>}
           {aMoi && <Bouton onClick={() => envoyer({ action: "suite" })}>Continuer</Bouton>}
         </div>
       )}

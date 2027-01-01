@@ -39,10 +39,12 @@ interface Ligne {
   options: string[];
   reponse_correcte: string;
   reference_biblique: string | null;
+  lien_bible?: string | null;
 }
 
 export function enigmeDepuis(q: Ligne, niveau: number, hasard: () => number = Math.random): Enigme {
-  const base = { cle: q.id, reference: q.reference_biblique, solution: q.reponse_correcte };
+  const base = { cle: q.id, reference: q.reference_biblique, solution: q.reponse_correcte,
+    lien: q.lien_bible?.startsWith("https://") ? q.lien_bible : null };
   switch (q.type_jeu) {
     case "qui_suis_je":
       return { ...base, genre: "devinette", enonce: "Qui suis-je ?", indices: q.options };
@@ -70,7 +72,7 @@ const TYPES_DE: Record<string, string[]> = {
 async function chercher(db: Pool, types: string[], theme: string | null, niveau: number, vues: string[]): Promise<Ligne | undefined> {
   // Le bon niveau d'abord, puis une question pas encore posée dans la partie.
   const { rows } = await db.query(
-    `select q.id, q.type_jeu, q.contenu, q.options, q.reponse_correcte, q.reference_biblique
+    `select q.id, q.type_jeu, q.contenu, q.options, q.reponse_correcte, q.reference_biblique, q.lien_bible
      from questions q left join categories c on c.id = q.categorie_id
      where q.statut = 'publie' and q.type_jeu = any($1)
        and (case when $2::text is null then coalesce(c.slug, '') not in ('theologie', 'histoire-eglise', 'peres-eglise') else c.slug = $2 end)

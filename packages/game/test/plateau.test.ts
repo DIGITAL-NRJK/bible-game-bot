@@ -31,8 +31,10 @@ describe("plateau", () => {
   it("ne montre la solution à personne avant la correction", () => {
     const p = partie();
     lancer(p, "anne", 0, pile);
-    poser(p, { ...enigme, solution: "SECRET" }, 0);
-    for (const id of ["anne", "boaz"]) expect(JSON.stringify(vuePour(p, id, 0))).not.toContain("SECRET");
+    poser(p, { ...enigme, solution: "SECRET", lien: "https://exemple.test/REPONSE" }, 0);
+    for (const id of ["anne", "boaz"]) expect(JSON.stringify(vuePour(p, id, 0))).not.toMatch(/SECRET|REPONSE/);
+    repondre(p, "anne", "SECRET", 0);
+    expect(vuePour(p, "boaz", 0).correction?.lien).toBe("https://exemple.test/REPONSE");
   });
 
   it("permet à un autre de reprendre une question ratée, une seule fois", () => {

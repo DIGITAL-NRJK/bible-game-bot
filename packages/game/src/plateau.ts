@@ -40,6 +40,8 @@ export interface Enigme {
   indices?: string[];
   reference: string | null;
   solution: string;
+  /** Article ou passage à lire ensuite. Son adresse trahit la réponse : il ne sort qu'avec la correction. */
+  lien?: string | null;
   /** Verset complet, accepté à la place des seuls mots manquants. */
   verset?: string;
 }
@@ -54,6 +56,7 @@ export interface Correction {
   juste: boolean;
   solution: string;
   reference: string | null;
+  lien: string | null;
   /** Joueur qui a pris la case après l'échec. */
   vol: string | null;
 }
@@ -274,7 +277,7 @@ export function estBonneReponse(e: Enigme, reponse: string): boolean {
 function corriger(p: Partie, juste: boolean, vol: string | null, maintenant: number) {
   const e = p.enigme!;
   p.phase = "correction";
-  p.correction = { juste, vol, reference: e.reference, solution: e.genre === "ordre" ? (JSON.parse(e.solution) as string[]).join(", ") : e.solution };
+  p.correction = { juste, vol, reference: e.reference, lien: e.lien ?? null, solution: e.genre === "ordre" ? (JSON.parse(e.solution) as string[]).join(", ") : e.solution };
   p.echeance = maintenant + DELAI.correction;
 }
 
