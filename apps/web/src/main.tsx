@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Accueil } from "./Accueil";
 import { ClesAcces, ConnexionAdmin, Invitations } from "./Admin";
 import { auth } from "./client";
 import { Confidentialite } from "./Confidentialite";
@@ -32,9 +33,10 @@ function App() {
             <ConnexionAdmin />
           )
         ) : session ? (
-          <Carte titre={`Bienvenue, ${session.user.name} !`}>
-            <p className="text-sm">Tu es dans le groupe. Les quiz arrivent bientôt.</p>
-          </Carte>
+          <>
+            <p className="text-center text-sm">Bienvenue, {session.user.name} !</p>
+            <Accueil />
+          </>
         ) : (
           <Entree />
         )}

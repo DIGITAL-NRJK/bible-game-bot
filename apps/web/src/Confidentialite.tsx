@@ -24,6 +24,7 @@ export function Confidentialite() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Ton pseudo, pour t'afficher dans le jeu. Ne mets pas ton nom de famille.</li>
           <li>La date à laquelle tu as donné ton accord.</li>
+          <li>Tes parties, tes points, tes défis et tes réglages de jeu.</li>
           <li>Le nombre de places utilisées sur chaque lien de groupe.</li>
           <li>Ton adresse IP et ton type de navigateur, pour la sécurité de la connexion.</li>
           <li>Un cookie de connexion (6 mois), pour te reconnaître quand tu reviens.</li>
@@ -37,6 +38,10 @@ export function Confidentialite() {
       <Partie titre="Qui y a accès ?">
         <p>Les responsables du quiz, et nos prestataires techniques : Cloudflare (site) et Neon (base de données, à Francfort).</p>
         <p>Nous ne vendons ni ne communiquons tes données à personne d'autre.</p>
+      </Partie>
+      <Partie titre="Ce que les autres joueurs voient">
+        <p>Ton pseudo, pour te défier, et tes points dans les classements. Ton adversaire voit ton score à la fin d'un défi. Il n'y a aucun message entre joueurs.</p>
+        <p>Dans « Réglages », tu peux refuser les défis et ne pas apparaître dans les classements.</p>
       </Partie>
       <Partie titre="Combien de temps ?">
         <p>Ton compte est supprimé après 12 mois sans connexion, ou plus tôt si tu le demandes.</p>

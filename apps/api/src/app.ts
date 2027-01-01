@@ -4,6 +4,8 @@ import { Pool } from "pg";
 import { creerAuth } from "./auth";
 import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
+import { Refus } from "./jeu";
+import { jeu } from "./routes-jeu";
 
 type Variables = { pool: Pool; auth: ReturnType<typeof creerAuth> };
 export const app = new Hono<{ Bindings: Env; Variables: Variables }>().basePath("/api");
@@ -140,7 +142,11 @@ app.delete("/admin/invitations/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+// En dernier : le contrôle de session du jeu ne doit pas s'appliquer aux routes ci-dessus.
+app.route("/jeu", jeu);
+
 app.onError((erreur, c) => {
+  if (erreur instanceof Refus) return c.json({ erreur: erreur.message }, erreur.statut);
   console.error(erreur.message);
   return c.json({ erreur: "Erreur interne." }, 500);
 });

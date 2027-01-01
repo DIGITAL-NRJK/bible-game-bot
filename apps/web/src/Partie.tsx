@@ -1,0 +1,131 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { api } from "./client";
+import { Bouton, Carte, Champ, Erreur } from "./ui";
+
+interface Question {
+  type: "qcm" | "qui_suis_je" | "memorisation";
+  enonce: string;
+  choix?: string[];
+  indices?: string[];
+  reference?: string | null;
+}
+type Etat =
+  | { fini: false; position: number; total: number; restant_ms: number; question: Question }
+  | { fini: true; points: number; bonnes: number; total: number };
+interface Correction {
+  juste: boolean;
+  a_temps: boolean;
+  points: number;
+  bonne_reponse: string;
+  reference: string | null;
+  contexte: string | null;
+  lien: string | null;
+  fini: boolean;
+}
+
+export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
+  const [etat, setEtat] = useState<Etat | null>(null);
+  const [correction, setCorrection] = useState<Correction | null>(null);
+  const [secondes, setSecondes] = useState(0);
+  const [indices, setIndices] = useState(1);
+  const [erreur, setErreur] = useState("");
+  const envoi = useRef(false);
+
+  const suivante = useCallback(async () => {
+    setErreur("");
+    try {
+      const recu = await api<Etat>(`/jeu/parties/${id}/question`, { method: "POST" });
+      setCorrection(null);
+      setIndices(1);
+      envoi.current = false;
+      if (!recu.fini) setSecondes(Math.ceil(recu.restant_ms / 1000));
+      setEtat(recu);
+    } catch (e) {
+      setErreur((e as Error).message);
+    }
+  }, [id]);
+  useEffect(() => void suivante(), [suivante]);
+
+  const repondre = useCallback(
+    async (reponse: string) => {
+      if (!etat || etat.fini || envoi.current) return;
+      envoi.current = true;
+      setErreur("");
+      try {
+        setCorrection(await api<Correction>(`/jeu/parties/${id}/reponse`, { method: "POST", body: JSON.stringify({ position: etat.position, reponse }) }));
+      } catch (e) {
+        envoi.current = false;
+        setErreur((e as Error).message);
+      }
+    },
+    [etat, id],
+  );
+
+  // Le chrono affiché n'est qu'indicatif : c'est le serveur qui mesure le temps.
+  useEffect(() => {
+    if (!etat || etat.fini || correction) return;
+    if (secondes <= 0) return void repondre("");
+    const minuterie = setTimeout(() => {
+      setSecondes((s) => s - 1);
+      if (secondes % 8 === 0) setIndices((n) => n + 1);
+    }, 1000);
+    return () => clearTimeout(minuterie);
+  }, [etat, correction, secondes, repondre]);
+
+  if (!etat) {
+    return (
+      <Carte titre="Quiz">
+        <Erreur message={erreur} />
+        {erreur ? <Bouton onClick={quitter}>Retour</Bouton> : <p>Chargement…</p>}
+      </Carte>
+    );
+  }
+  if (etat.fini) {
+    return (
+      <Carte titre="Partie terminée">
+        <p className="text-center text-3xl font-extrabold">{etat.points} points</p>
+        <p className="text-center text-sm">{etat.bonnes} bonnes réponses sur {etat.total}</p>
+        <Bouton onClick={quitter}>Continuer</Bouton>
+      </Carte>
+    );
+  }
+
+  const q = etat.question;
+  function taper(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void repondre(String(new FormData(e.currentTarget).get("reponse")));
+  }
+
+  return (
+    <Carte titre={`Question ${etat.position + 1} sur ${etat.total}`}>
+      {!correction && <p className="text-right text-sm font-bold" aria-live="off">⏱ {secondes} s</p>}
+      {q.type === "memorisation" && <p className="text-sm text-slate-500">{q.reference} : écris les mots qui manquent.</p>}
+      <p className="font-medium">{q.enonce}</p>
+      {q.indices && (
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {q.indices.slice(0, indices).map((indice) => <li key={indice}>{indice}</li>)}
+        </ul>
+      )}
+      <Erreur message={erreur} />
+      {correction ? (
+        <div className="space-y-2" role="status">
+          <p className={`rounded-lg p-3 font-semibold ${correction.juste ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>
+            {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
+          </p>
+          {correction.reference && <p className="text-sm">📖 {correction.reference}</p>}
+          {correction.contexte && <p className="text-sm">{correction.contexte}</p>}
+          {correction.lien && <a href={correction.lien} target="_blank" rel="noreferrer" className="text-sm text-indigo-700 underline">Lire le passage</a>}
+          <Bouton onClick={() => void suivante()}>{correction.fini ? "Voir le résultat" : "Question suivante"}</Bouton>
+        </div>
+      ) : q.choix ? (
+        q.choix.map((choix) => <Bouton key={`${etat.position}-${choix}`} onClick={() => void repondre(choix)}>{choix}</Bouton>)
+      ) : (
+        <form key={etat.position} onSubmit={taper} className="space-y-3">
+          <Champ etiquette="Ta réponse" name="reponse" required autoComplete="off" autoFocus maxLength={500} />
+          <Bouton>Valider</Bouton>
+        </form>
+      )}
+      <button onClick={quitter} className="mx-auto block text-sm underline">Quitter la partie</button>
+    </Carte>
+  );
+}
