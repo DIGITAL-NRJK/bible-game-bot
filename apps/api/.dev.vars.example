@@ -2,3 +2,4 @@
 DATABASE_URL=postgres://postgres@127.0.0.1:5432/quiz
 BETTER_AUTH_SECRET=remplacer-par-32-octets-aleatoires
 ADMIN_SETUP_TOKEN=remplacer-par-32-octets-aleatoires
+APP_URL=http://localhost:8787

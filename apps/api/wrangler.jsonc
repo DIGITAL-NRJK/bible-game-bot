@@ -15,6 +15,6 @@
     { "name": "LIMITE_CODE", "namespace_id": "1002", "simple": { "limit": 40, "period": 60 } }
   ],
   // APP_URL = adresse publique du site. Les secrets passent par `wrangler secret put`.
-  "vars": { "APP_URL": "http://localhost:8787" },
+  "vars": { "APP_URL": "https://quiz-biblique.gdj.workers.dev" },
   "observability": { "enabled": true }
 }
