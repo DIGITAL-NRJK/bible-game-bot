@@ -15,6 +15,9 @@ Une partie = un Durable Object (`apps/api/src/partie-do.ts`), effacé après la 
 ## Invitations
 Dans `/admin`, un lien par groupe, sans date de fin, avec un plafond de joueurs modifiable. « Remplacer » coupe un lien qui circule trop sans exclure les inscrits. Changer `BETTER_AUTH_SECRET` oblige à remplacer les liens pour pouvoir les recopier.
 
+## Participants
+Dans `/admin`, la liste des joueurs permet de chercher, renommer et supprimer un compte. La suppression efface aussi ses parties, points et défis, et demande une identification de moins de 10 minutes. Un joueur supprimé peut revenir avec le lien du groupe : « Remplacer » le lien l'en empêche.
+
 ## Jeu
 - Importer les questions (export CSV de l'ancienne base, à ne jamais mettre dans le dépôt) : `DATABASE_URL=... node db/importer-questions.mjs questions.csv`. Relancer ne crée pas de doublons ; les questions importées sont publiées.
 - Les questions viennent de la table `questions`, au statut `publie`, avec une `categorie_id` pour les classements par catégorie.

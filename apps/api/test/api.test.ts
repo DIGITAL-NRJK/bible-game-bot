@@ -155,4 +155,46 @@ describe.skipIf(!url)("API", () => {
     const restants = await pool.query(`select id from "user" where id in ('parti', 'revenu', 'vieil-admin') order by id`);
     expect(restants.rows.map((l) => l.id)).toEqual(["revenu", "vieil-admin"]);
   });
+
+  it("laisse un responsable renommer et supprimer un joueur, jamais un responsable", async () => {
+    const connecter = async (id: string, role: string, age = "0 minutes") => {
+      const jeton = `p-${id}-${age.replace(/\W/g, "")}`;
+      await pool.query(`insert into "user" (id, name, email, "emailVerified", role) values ($1, $1, $1 || '@p.invalid', false, $2) on conflict (id) do nothing`, [id, role]);
+      await pool.query(
+        `insert into session (id, token, "userId", "expiresAt", "createdAt", "updatedAt") values ($1, $1, $2, now() + interval '1 day', now() - $3::interval, now())`,
+        [jeton, id, age],
+      );
+      const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update(jeton).digest("base64");
+      return { cookie: `better-auth.session_token=${encodeURIComponent(`${jeton}.${signature}`)}`, "content-type": "application/json" };
+    };
+    const admin = await connecter("resp", "admin");
+    const ancien = await connecter("resp", "admin", "1 day");
+    const cible = await connecter("cible", "joueur");
+    const autre = await connecter("autre", "joueur");
+    const envoyer = (headers: Record<string, string>, chemin: string, method = "GET", corps?: unknown) =>
+      appeler(`/api/admin/joueurs${chemin}`, { method, headers, body: corps ? JSON.stringify(corps) : undefined });
+
+    expect((await envoyer(cible, "")).status).toBe(403);
+    expect((await envoyer(cible, "/autre", "DELETE")).status).toBe(403);
+    const liste = (await (await envoyer(admin, "")).json()) as { id: string }[];
+    expect(liste.map((j) => j.id)).toContain("cible");
+    expect(liste.map((j) => j.id)).not.toContain("resp");
+
+    expect((await envoyer(admin, "/cible", "PATCH", { pseudo: "<b>" })).status).toBe(400);
+    expect((await envoyer(admin, "/resp", "PATCH", { pseudo: "Autre nom" })).status).toBe(404);
+    expect((await envoyer(admin, "/cible", "PATCH", { pseudo: "  Timothée " })).status).toBe(200);
+    expect((await pool.query(`select name from "user" where id = 'cible'`)).rows[0].name).toBe("Timothée");
+
+    // Un défi commencé entre les deux disparaît avec le compte, l'autre joueur reste.
+    await pool.query(`insert into defis (createur_id, adversaire_id, theme, niveau, expire_le) values ('autre', 'cible', 'tout', 1, now() + interval '1 day')`);
+    const refus = await envoyer(ancien, "/cible", "DELETE");
+    expect(refus.status).toBe(403);
+    expect(await refus.json()).toMatchObject({ code: "IDENTIFICATION_ANCIENNE" });
+    expect((await envoyer(admin, "/resp", "DELETE")).status).toBe(404);
+    expect((await envoyer(admin, "/cible", "DELETE")).status).toBe(200);
+
+    expect((await pool.query(`select count(*)::int as n from defis where createur_id = 'autre'`)).rows[0].n).toBe(0);
+    expect((await pool.query(`select id from "user" where id in ('cible', 'autre', 'resp') order by id`)).rows.map((l) => l.id)).toEqual(["autre", "resp"]);
+    expect(await (await appeler("/api/auth/get-session", { headers: cible })).json()).toBeNull();
+  });
 });
