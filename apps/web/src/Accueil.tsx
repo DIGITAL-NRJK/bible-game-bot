@@ -31,6 +31,11 @@ const Liste = ({ etiquette, children, ...props }: { etiquette: string; children:
   </label>
 );
 
+const nomTheme = (categories: Categorie[], theme: string) =>
+  ({ tout: "Toute la Bible", ancien: "Ancien Testament", nouveau: "Nouveau Testament" })[theme] ?? categories.find((c) => c.slug === theme)?.nom ?? theme;
+interface Tirage { theme: string; niveau: number }
+const annonce = (categories: Categorie[], t: Tirage) => `${nomTheme(categories, t.theme)}, ${NIVEAUX[t.niveau - 1]}`;
+
 const Themes = ({ categories }: { categories: Categorie[] }) => (
   <>
     <option value="tout">Toute la Bible</option>
@@ -88,7 +93,7 @@ function CarteTheme({ theme, nom, choisir, vide }: { theme: string; nom: string;
   );
 }
 
-function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: string) => void }) {
+function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: string, tirage?: string) => void }) {
   const [choisi, setChoisi] = useState<{ theme: string; nom: string } | null>(null);
   const { erreur, occupe, agir } = useAction();
   const choisir = (theme: string, nom: string) => () => {
@@ -125,8 +130,19 @@ function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: stri
     );
   }
 
+  const auHasard = () =>
+    void agir(async () => {
+      const partie = await api<Tirage & { id: string }>("/jeu/parties", { method: "POST", body: JSON.stringify({ theme: "hasard" }) });
+      jouer(partie.id, annonce(categories, partie));
+    });
+
   return (
     <div className="space-y-5">
+      <div className="mx-auto max-w-lg space-y-2">
+        <Bouton disabled={occupe} onClick={auHasard}>🎲 Aléatoire</Bouton>
+        <p className="text-center text-sm text-doux">Thème et niveau tirés au sort.</p>
+        <Erreur message={erreur} />
+      </div>
       <button onClick={choisir("tout", "Toute la Bible")} className={`${CARTE_THEME} relative block w-full lg:flex lg:items-center`}>
         <Illustration theme="tout" className="h-48 w-full lg:aspect-video lg:h-auto lg:w-1/2" />
         <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-[#101b2d] to-transparent p-3 pt-10 lg:static lg:flex-1 lg:flex-col lg:items-start lg:justify-center lg:gap-6 lg:bg-none lg:p-8">
@@ -160,6 +176,8 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
   const [defis, setDefis] = useState<Defi[]>([]);
   const [membres, setMembres] = useState<Membre[]>([]);
   const [envoye, setEnvoye] = useState("");
+  const [tire, setTire] = useState("");
+  const [theme, setTheme] = useState("tout");
   const { erreur, occupe, agir } = useAction();
 
   const charger = useCallback(async () => setDefis(await api<Defi[]>("/jeu/defis")), []);
@@ -168,8 +186,6 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
     await charger();
   }), [agir, charger]);
 
-  const nomTheme = (theme: string) =>
-    ({ tout: "Toute la Bible", ancien: "Ancien Testament", nouveau: "Nouveau Testament" })[theme] ?? categories.find((c) => c.slug === theme)?.nom ?? theme;
   const poster = <T,>(chemin: string) => api<T>(`/jeu/defis/${chemin}`, { method: "POST" });
 
   function etat(d: Defi) {
@@ -192,7 +208,7 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
           {defis.map((d) => (
             <li key={d.id} className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-sm">
               <p className="text-base font-bold">⚔️ {d.adversaire}</p>
-              <p className="text-doux">{nomTheme(d.theme)}, {NIVEAUX[d.niveau - 1]}</p>
+              <p className="text-doux">{annonce(categories, d)}</p>
               <p className="font-semibold text-or-clair">{etat(d)}</p>
               {d.statut === "en_attente" && !d.envoye && (
                 <div className="flex gap-2">
@@ -217,7 +233,8 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
               const defi = lire(e);
               void agir(async () => {
                 setEnvoye("");
-                await api("/jeu/defis", { method: "POST", body: JSON.stringify(defi) });
+                const cree = await api<Tirage>("/jeu/defis", { method: "POST", body: JSON.stringify(defi) });
+                setTire(defi.theme === "hasard" ? annonce(categories, cree) : "");
                 setEnvoye(membres.find((m) => m.id === defi.adversaire)?.pseudo ?? "");
                 await charger();
               });
@@ -226,12 +243,16 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
             <Liste etiquette="Qui ?" name="adversaire">
               {membres.map((m) => <option key={m.id} value={m.id}>{m.pseudo}</option>)}
             </Liste>
-            <Liste etiquette="Thème" name="theme"><Themes categories={categories} /></Liste>
-            <Niveaux />
+            <Liste etiquette="Thème" name="theme" value={theme} onChange={(e) => setTheme(e.target.value)}>
+              <option value="hasard">🎲 Aléatoire (thème et niveau)</option>
+              <Themes categories={categories} />
+            </Liste>
+            {theme !== "hasard" && <Niveaux />}
             <Erreur message={erreur} />
             <Bouton disabled={occupe}>Envoyer le défi</Bouton>
           </form>
         )}
+        {tire && <p role="status" className="text-center text-sm font-bold text-or-clair">🎲 Tiré au sort : {tire}</p>}
         {envoye && (
           // Le message s'ouvre dans WhatsApp : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
           <a
@@ -326,14 +347,15 @@ function Reglages() {
 
 export function Accueil() {
   const [onglet, setOnglet] = useState<Onglet>(() => (sessionStorage.getItem("plateau") ? "plateau" : "jouer"));
-  const [partie, setPartie] = useState<string | null>(null);
+  const [partie, setPartie] = useState<{ id: string; tirage?: string } | null>(null);
+  const jouer = (id: string, tirage?: string) => setPartie({ id, tirage });
   const [categories, setCategories] = useState<Categorie[]>([]);
   useEffect(() => void api<Categorie[]>("/jeu/themes").then(setCategories, () => {}), []);
 
   if (partie) {
     return (
       <div className="mx-auto max-w-xl">
-        <Partie id={partie} quitter={() => setPartie(null)} />
+        <Partie id={partie.id} tirage={partie.tirage} quitter={() => setPartie(null)} />
       </div>
     );
   }
@@ -351,9 +373,9 @@ export function Accueil() {
           </button>
         ))}
       </nav>
-      {onglet === "jouer" && <Solo categories={categories} jouer={setPartie} />}
+      {onglet === "jouer" && <Solo categories={categories} jouer={jouer} />}
       {onglet === "plateau" && <Plateau />}
-      {onglet === "defis" && <Defis categories={categories} jouer={setPartie} />}
+      {onglet === "defis" && <Defis categories={categories} jouer={jouer} />}
       <div className="mx-auto max-w-xl empty:hidden">
         {onglet === "classement" && <Classement categories={categories} />}
         {onglet === "reglages" && <Reglages />}

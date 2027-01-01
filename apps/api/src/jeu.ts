@@ -41,6 +41,25 @@ export function niveauValide(niveau: unknown): number {
   throw new Refus("Niveau inconnu.");
 }
 
+/** « Aléatoire » : un thème et un niveau parmi ceux qui ont de quoi faire une partie complète. */
+export async function tirerAuSort(db: Pool | PoolClient): Promise<{ theme: string; niveau: number }> {
+  const { rows } = await db.query(
+    `with themes(theme) as (
+       select unnest(array['tout', 'ancien', 'nouveau']) union all select slug from categories where testament is not null
+     )
+     select theme, niveau from themes cross join generate_series(1, 3) niveau
+     where (
+       select count(distinct case when q.type_jeu = 'qui_suis_je' then q.reponse_correcte else q.id::text end)
+       from questions q left join categories c on c.id = q.categorie_id
+       where q.statut = 'publie' and q.difficulte = niveau and q.type_jeu = any($1) and ${filtreTheme("themes.theme")}
+     ) >= $2
+     order by random() limit 1`,
+    [TYPES_QUIZ, NB_QUESTIONS],
+  );
+  if (rows.length === 0) throw new Refus("Pas encore assez de questions pour tirer une partie au sort.", 409);
+  return rows[0];
+}
+
 /** Tire des questions publiées, en priorité celles que les joueurs n'ont pas encore vues ce mois-ci. */
 export async function tirerQuestions(db: Pool | PoolClient, theme: string, niveau: number, joueurs: string[]): Promise<string[]> {
   // Deux devinettes sur le même personnage ne tombent jamais dans la même partie.

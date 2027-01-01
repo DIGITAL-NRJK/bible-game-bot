@@ -29,7 +29,7 @@ interface Correction {
   fini: boolean;
 }
 
-export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
+export function Partie({ id, tirage, quitter }: { id: string; tirage?: string; quitter: () => void }) {
   const [etat, setEtat] = useState<Etat | null>(null);
   const [correction, setCorrection] = useState<Correction | null>(null);
   const [secondes, setSecondes] = useState(0);
@@ -110,6 +110,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
 
   return (
     <Carte titre={`Question ${etat.position + 1} sur ${etat.total}`}>
+      {tirage && <p className="text-sm font-bold text-or-clair">🎲 {tirage}</p>}
       <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-[#33415a]">
         <div className="h-full bg-or transition-all" style={{ width: `${((etat.position + (correction ? 1 : 0)) / etat.total) * 100}%` }} />
       </div>

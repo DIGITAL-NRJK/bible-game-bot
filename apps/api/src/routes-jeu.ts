@@ -5,7 +5,7 @@ import type { creerAuth } from "./auth";
 import { classement } from "./classement";
 import { creerDefi, jouerDefi, listerDefis, repondreDefi } from "./defis";
 import type { Env } from "./env";
-import { creerPartie, niveauValide, Refus, repondre, servirQuestion, themeValide, tirerQuestions } from "./jeu";
+import { creerPartie, niveauValide, Refus, repondre, servirQuestion, themeValide, tirerAuSort, tirerQuestions } from "./jeu";
 
 type Liaisons = { Bindings: Env; Variables: { pool: Pool; auth: ReturnType<typeof creerAuth>; moi: string } };
 
@@ -38,10 +38,17 @@ jeu.get("/themes", async (c) => {
   return c.json(rows);
 });
 
+// « hasard » comme thème : le serveur tire aussi le niveau, et les renvoie pour l'affichage.
+async function choix(pool: Pool, theme: unknown, niveau: unknown) {
+  if (theme === "hasard") return tirerAuSort(pool);
+  return { theme: await themeValide(pool, theme), niveau: niveauValide(niveau) };
+}
+
 jeu.post("/parties", async (c) => {
-  const { theme, niveau } = await corps(c);
-  const questions = await tirerQuestions(c.var.pool, await themeValide(c.var.pool, theme), niveauValide(niveau), [c.var.moi]);
-  return c.json({ id: await creerPartie(c.var.pool, c.var.moi, questions) }, 201);
+  const demande = await corps(c);
+  const { theme, niveau } = await choix(c.var.pool, demande.theme, demande.niveau);
+  const questions = await tirerQuestions(c.var.pool, theme, niveau, [c.var.moi]);
+  return c.json({ id: await creerPartie(c.var.pool, c.var.moi, questions), theme, niveau }, 201);
 });
 
 jeu.post("/parties/:id/question", async (c) => c.json(await servirQuestion(c.var.pool, c.var.moi, identifiant(c))));
@@ -67,10 +74,11 @@ jeu.get("/membres", async (c) => {
 jeu.get("/defis", async (c) => c.json(await listerDefis(c.var.pool, c.var.moi)));
 
 jeu.post("/defis", async (c) => {
-  const { adversaire, theme, niveau } = await corps(c);
+  const { adversaire, ...demande } = await corps(c);
   if (typeof adversaire !== "string" || adversaire.length > 100) throw new Refus("Choisis un membre.");
-  const id = await creerDefi(c.var.pool, c.var.moi, adversaire, await themeValide(c.var.pool, theme), niveauValide(niveau));
-  return c.json({ id }, 201);
+  const { theme, niveau } = await choix(c.var.pool, demande.theme, demande.niveau);
+  const id = await creerDefi(c.var.pool, c.var.moi, adversaire, theme, niveau);
+  return c.json({ id, theme, niveau }, 201);
 });
 
 for (const [action, accepte] of [["accepter", true], ["refuser", false]] as const) {

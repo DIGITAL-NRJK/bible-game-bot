@@ -75,6 +75,19 @@ describe.skipIf(!url)("quiz, défis et classements", () => {
     expect(rangs).toEqual([{ pseudo: "anne", points: 60, rang: 1, moi: true }]);
   });
 
+  it("ne tire au sort que des combinaisons qui remplissent une partie", async () => {
+    // Le jeu d'essai n'a jamais dix questions : rien à tirer.
+    expect((await appeler("anne", "POST", "/parties", { theme: "hasard" })).statut).toBe(409);
+    await pool.query(
+      `insert into questions (type_jeu, contenu, options, reponse_correcte, difficulte, categorie_id, statut)
+       select 'qcm', 'AUSORT' || n, '["oui","non"]', 'oui', 2, c.id, 'publie' from categories c, generate_series(1, 10) n where c.slug = 'actes'`,
+    );
+    const { corps } = await appeler("anne", "POST", "/parties", { theme: "hasard" });
+    expect(corps.niveau).toBe(2);
+    expect(["tout", "nouveau", "actes"]).toContain(corps.theme);
+    await pool.query(`delete from questions where contenu like 'AUSORT%'`);
+  });
+
   it("ne redonne pas de points pour une question déjà vue dans le mois", async () => {
     const { corps } = await appeler("anne", "POST", "/parties", { theme: "tout", niveau: 1 });
     expect((await jouer("anne", corps.id, "oui")).bonnes).toBe(3);
