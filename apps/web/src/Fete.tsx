@@ -140,10 +140,25 @@ const DESSINS: Record<Active, ReactNode> = {
   ),
 };
 
+// Autour du vœu, dans la bannière et dans le message partagé.
+const EMOJIS: Record<Active, { avant: string; apres: string; verset: string }> = {
+  "nouvel-an": { avant: "🎉🎆", apres: "🥳✨", verset: "🌟" },
+  paques: { avant: "🌅✝️", apres: "🌷🎉", verset: "🙌" },
+  pentecote: { avant: "🔥🕊️", apres: "🙌✨", verset: "🔥" },
+  noel: { avant: "🎄⭐", apres: "🎁✨", verset: "👶" },
+};
+
 // Le message s'ouvre dans WhatsApp : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
+// *gras* et _italique_ sont la mise en forme de WhatsApp. « api.whatsapp.com » et non « wa.me », qui peut abîmer les émojis.
 const lienVoeux = (fete: Active) => {
   const { voeu, verset, reference } = TEXTES[fete];
-  return `https://wa.me/?text=${encodeURIComponent(`${voeu()}\n« ${verset} » ${reference}\n${window.location.origin}`)}`;
+  const e = EMOJIS[fete];
+  const message = [
+    `${e.avant} *${voeu()}* ${e.apres}`,
+    `${e.verset} _« ${verset} »_\n📖 ${reference}`,
+    `🎮 Viens jouer au Quiz biblique :\n${window.location.origin}`,
+  ].join("\n\n");
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
 };
 
 // « jouer » n'est fourni qu'à un joueur connecté.
@@ -159,19 +174,18 @@ export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: st
     setOccupe(false);
   }
   return (
-    <div key={fete} className="banniere mx-auto max-w-xl space-y-3 rounded-2xl border border-or/60 bg-panneau/90 p-4">
-      <div className="flex items-center gap-4">
+    <div key={fete} className="banniere mx-auto max-w-xl space-y-3 rounded-2xl border-2 p-4 text-center">
+      <p aria-hidden className="text-2xl">{EMOJIS[fete].avant} {EMOJIS[fete].apres}</p>
+      <div className="flex items-center justify-center gap-3">
         <svg aria-hidden viewBox="0 0 64 64" className="dessin h-14 w-14 shrink-0">{DESSINS[fete]}</svg>
-        <div>
-          <p className="voeu text-2xl font-black leading-tight">{voeu()}</p>
-          <p className="text-sm text-doux">« {verset} » <span className="whitespace-nowrap">{reference}</span></p>
-        </div>
+        <p className="voeu text-3xl font-black leading-tight">{voeu()}</p>
       </div>
+      <p className="text-sm text-creme">« {verset} » <span className="whitespace-nowrap font-bold text-or-clair">📖 {reference}</span></p>
       {message && <p className="whitespace-pre-line break-words rounded-xl bg-case px-3 py-2 text-sm font-semibold">📣 {message}</p>}
       <Erreur message={erreur} />
       {jouer && <Bouton disabled={occupe} onClick={() => void lancer()}>{QUIZ[fete]} →</Bouton>}
-      <a href={lienVoeux(fete)} target="_blank" rel="noreferrer" className="block text-center text-sm text-or underline">
-        Partager les vœux sur WhatsApp
+      <a href={lienVoeux(fete)} target="_blank" rel="noreferrer" className="block rounded-xl bg-[#25d366] px-4 py-3 font-bold text-encre transition hover:brightness-110 active:scale-[.985]">
+        💬 Partager les vœux sur WhatsApp
       </a>
     </div>
   );
