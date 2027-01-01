@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
-import { normaliserPseudo } from "@quiz/game";
+import { estFete, normaliserPseudo } from "@quiz/game";
 import { Pool } from "pg";
 import { creerAuth, identificationRecente } from "./auth";
 import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
@@ -50,6 +50,12 @@ app.use(async (c, next) => {
   } finally {
     c.executionCtx.waitUntil(pool.end());
   }
+});
+
+// Public : la page d'entrée est décorée avant même la connexion.
+app.get("/theme", async (c) => {
+  const { rows } = await c.var.pool.query(`select valeur from reglages_site where cle = 'fete'`);
+  return c.json({ fete: estFete(rows[0]?.valeur) ? rows[0].valeur : "aucun" });
 });
 
 app.on(["GET", "POST"], "/auth/*", (c) => c.var.auth.handler(c.req.raw));
@@ -161,6 +167,20 @@ app.delete("/admin/invitations/:id", async (c) => {
   const resultat = await c.var.pool.query(`update invitations set revoquee = true where id = $1`, [id]);
   if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
   await journaliser(c.var.pool, moi.id, "invitation.revoquer", id);
+  return c.json({ ok: true });
+});
+
+// Thème de fête, le même pour tout le monde.
+app.put("/admin/theme", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const corps = (await c.req.json().catch(() => null)) as { fete?: unknown } | null;
+  if (!estFete(corps?.fete)) return c.json({ erreur: "Thème inconnu." }, 400);
+  await c.var.pool.query(
+    `insert into reglages_site (cle, valeur) values ('fete', $1) on conflict (cle) do update set valeur = excluded.valeur`,
+    [corps.fete],
+  );
+  await journaliser(c.var.pool, moi.id, "theme.fete", corps.fete);
   return c.json({ ok: true });
 });
 

@@ -110,6 +110,23 @@ describe.skipIf(!url)("API", () => {
     expect((await entrer(neuf.code, "Paul")).status).toBe(200);
   });
 
+  it("laisse un responsable choisir le thème de fête, lu par tous", async () => {
+    await pool.query(`delete from reglages_site`);
+    const theme = async () => (await appeler("/api/theme")).json();
+    expect(await theme()).toEqual({ fete: "aucun" });
+
+    const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("jeton-test").digest("base64");
+    const admin = { cookie: `better-auth.session_token=${encodeURIComponent(`jeton-test.${signature}`)}`, "content-type": "application/json" };
+    const choisir = (headers: Record<string, string>, fete: string) => appeler("/api/admin/theme", { method: "PUT", headers, body: JSON.stringify({ fete }) });
+
+    expect((await choisir({ "content-type": "application/json" }, "noel")).status).toBe(403);
+    expect((await choisir(admin, "halloween")).status).toBe(400);
+    expect((await choisir(admin, "nouvel-an")).status).toBe(200);
+    expect(await theme()).toEqual({ fete: "nouvel-an" });
+    expect((await choisir(admin, "aucun")).status).toBe(200);
+    expect(await theme()).toEqual({ fete: "aucun" });
+  });
+
   it("protège l'ajout et le retrait des clés d'accès", async () => {
     const connecter = async (id: string, role: string, age: string) => {
       await pool.query(`insert into "user" (id, name, email, "emailVerified", role) values ($1, $1, $1 || '@admin.invalid', false, $2) on conflict (id) do nothing`, [id, role]);
