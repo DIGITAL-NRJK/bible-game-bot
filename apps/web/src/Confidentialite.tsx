@@ -12,7 +12,7 @@ const Partie = ({ titre, children }: { titre: string; children: ReactNode }) => 
 export function Confidentialite() {
   const [email, setEmail] = useState<string | null>(null);
   useEffect(() => void api<{ email: string | null }>("/contact").then((r) => setEmail(r.email), () => {}), []);
-  const contact = email ? <a href={`mailto:${email}`} className="text-indigo-700 underline">{email}</a> : "un responsable du quiz";
+  const contact = email ? <a href={`mailto:${email}`} className="text-or underline">{email}</a> : "un responsable du quiz";
 
   return (
     <Carte titre="Tes données">
@@ -50,7 +50,7 @@ export function Confidentialite() {
         <p>
           Tu peux demander à voir, corriger ou effacer tes données, et retirer ton accord à tout moment, en écrivant à{" "}
           {contact}. Si la réponse ne te convient pas, tu peux saisir la{" "}
-          <a href="https://www.cnil.fr" className="text-indigo-700 underline">CNIL</a>.
+          <a href="https://www.cnil.fr" className="text-or underline">CNIL</a>.
         </p>
       </Partie>
     </Carte>
