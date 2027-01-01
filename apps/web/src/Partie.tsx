@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./client";
 import { LirePassage } from "./Passage";
-import { aDesTrous, motsSaisis, Trous } from "./Trous";
+import { aDesTrous, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
 interface Question {
@@ -14,6 +14,9 @@ interface Question {
 type Etat =
   | { fini: false; position: number; total: number; restant_ms: number; question: Question }
   | { fini: true; points: number; bonnes: number; total: number };
+// Les champs remplis, qu'il y en ait un ou plusieurs (versets à trous).
+const saisie = (formulaire: HTMLFormElement) => [...new FormData(formulaire).values()].filter(Boolean).join(", ");
+
 interface Correction {
   juste: boolean;
   a_temps: boolean;
@@ -33,6 +36,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   const [erreur, setErreur] = useState("");
   const [donnee, setDonnee] = useState("");
   const envoi = useRef(false);
+  const formulaire = useRef<HTMLFormElement>(null);
 
   const suivante = useCallback(async () => {
     setErreur("");
@@ -68,7 +72,8 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   // Le chrono affiché n'est qu'indicatif : c'est le serveur qui mesure le temps.
   useEffect(() => {
     if (!etat || etat.fini || correction) return;
-    if (secondes <= 0) return void repondre("");
+    // À zéro, ce qui est déjà écrit est envoyé : oublier « Valider » ne fait pas perdre la réponse.
+    if (secondes <= 0) return void repondre(formulaire.current ? saisie(formulaire.current) : "");
     const minuterie = setTimeout(() => {
       setSecondes((s) => s - 1);
       if (secondes % 8 === 0) setIndices((n) => n + 1);
@@ -99,7 +104,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   const aTrous = q.type === "memorisation" && aDesTrous(q.enonce);
   function taper(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    void repondre(aTrous ? motsSaisis(e.currentTarget) : String(new FormData(e.currentTarget).get("reponse")));
+    void repondre(saisie(e.currentTarget));
   }
 
   return (
@@ -119,7 +124,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
       {correction ? (
         <div className="space-y-2" role="status">
           <p className={`rounded-lg p-3 font-semibold border ${correction.juste ? "border-green-400/50 bg-green-950/60 text-green-100" : "border-red-400/50 bg-red-950/60 text-red-100"}`}>
-            {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
+            {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps && donnee ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
           </p>
           {!correction.juste && correction.a_temps && donnee && <p className="text-sm text-doux">Ta réponse : {donnee}</p>}
           {correction.reference && <p className="text-sm">📖 {correction.reference}</p>}
@@ -141,7 +146,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
           </button>
         ))
       ) : (
-        <form key={etat.position} onSubmit={taper} className="space-y-3">
+        <form key={etat.position} ref={formulaire} onSubmit={taper} className="space-y-3">
           {aTrous ? <Trous enonce={q.enonce} autoFocus /> : <Champ etiquette="Ta réponse" name="reponse" required autoComplete="off" autoFocus maxLength={500} />}
           <Bouton>Valider</Bouton>
         </form>
