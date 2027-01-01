@@ -118,7 +118,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
           </p>
           {correction.reference && <p className="text-sm">📖 {correction.reference}</p>}
           {correction.contexte && <p className="text-sm">{correction.contexte}</p>}
-          {correction.lien && <a href={correction.lien} target="_blank" rel="noreferrer" className="text-sm text-or underline">Lire le passage</a>}
+          {correction.lien && <a href={correction.lien} target="_blank" rel="noreferrer" className="text-sm text-or underline">{correction.lien.startsWith("https://www.gotquestions.org/") ? "Pour aller plus loin (GotQuestions)" : "Lire le passage"}</a>}
           <Bouton onClick={() => void suivante()}>{correction.fini ? "Voir le résultat" : "Question suivante"}</Bouton>
         </div>
       ) : q.choix ? (
