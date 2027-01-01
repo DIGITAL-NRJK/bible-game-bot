@@ -39,6 +39,18 @@ const Pion = ({ index }: { index: number }) => (
   <span className={`inline-block h-3 w-3 shrink-0 rounded-full border border-white ${PIONS[index]}`} />
 );
 
+// Seuls ces sites sont proposés. L'adresse est recomposée à partir d'un début fixe, jamais reprise telle quelle.
+const SITES = [
+  ["https://www.gotquestions.org/", "Pour aller plus loin (GotQuestions)"],
+  ["https://www.bible.com/", "Lire le passage"],
+] as const;
+
+function Lecture({ url }: { url: string | null }) {
+  const site = SITES.find(([debut]) => url?.startsWith(debut));
+  if (!url || !site) return null;
+  return <a href={`${site[0]}${url.slice(site[0].length)}`} target="_blank" rel="noopener noreferrer" className="text-sm underline">{site[1]}</a>;
+}
+
 function Grille({ vue }: { vue: Vue }) {
   return (
     <div className="grid aspect-square grid-cols-7 grid-rows-7 gap-1 rounded-2xl bg-slate-900 p-1.5" role="img" aria-label="Plateau en spirale">
@@ -180,9 +192,7 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
             {vue.correction.juste ? "Bravo !" : vue.correction.vol ? `${vue.correction.vol} reprend la question.` : "Raté."} Réponse : {vue.correction.solution}
           </p>
           {vue.correction.reference && <p className="text-sm">📖 {vue.correction.reference}</p>}
-          {vue.correction.lien && <a href={vue.correction.lien} target="_blank" rel="noopener noreferrer" className="text-sm underline">
-            {new URL(vue.correction.lien).hostname === "www.gotquestions.org" ? "Pour aller plus loin (GotQuestions)" : "Lire le passage"}
-          </a>}
+          <Lecture url={vue.correction.lien} />
           {aMoi && <Bouton onClick={() => envoyer({ action: "suite" })}>Continuer</Bouton>}
         </div>
       )}
