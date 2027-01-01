@@ -226,6 +226,20 @@ describe.skipIf(!url)("API", () => {
     expect((await gerer(`/joueurs/${liste[0]!.id}/accepter`, "POST")).status).toBe(200);
     expect((await jeu(nouveau, "/themes")).status).toBe(200);
 
+    // Changer de groupe déplace la place ; un joueur sans groupe noté n'en ajoute pas.
+    const autre = (await (await gerer("/invitations", "POST", { libelle: "Adultes", places: 1 })).json()) as { id: string };
+    const utilisees = async (id: string) => (await pool.query(`select utilisations from invitations where id = $1`, [id])).rows[0].utilisations;
+    const deplacer = (joueur: string, invitation: string) => gerer(`/joueurs/${joueur}/groupe`, "PATCH", { invitation });
+    const ruth = liste.find((j) => j.pseudo === "Ruth")!.id;
+    expect((await deplacer(ruth, autre.id)).status).toBe(200);
+    expect([await utilisees(lien.id), await utilisees(autre.id)]).toEqual([1, 1]);
+    expect((await deplacer(liste[0]!.id, autre.id)).status).toBe(409);
+    expect(await utilisees(lien.id)).toBe(1);
+    expect((await deplacer(ruth, lien.id)).status).toBe(200);
+    await pool.query(`update "user" set "invitationId" = null where id = $1`, [ruth]);
+    expect((await deplacer(ruth, lien.id)).status).toBe(200);
+    expect(await utilisees(lien.id)).toBe(2);
+
     // Supprimer libère la place sur le lien.
     const places = async () => (await pool.query(`select utilisations from invitations where id = $1`, [lien.id])).rows[0].utilisations;
     expect(await places()).toBe(2);
