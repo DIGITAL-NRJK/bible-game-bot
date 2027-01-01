@@ -39,8 +39,8 @@ function App() {
   const enAttente = Boolean((session?.user as { enAttente?: boolean } | undefined)?.enAttente);
   const pageDonnees = window.location.pathname.startsWith("/confidentialite");
 
-  // Seul l'accueil d'un joueur a besoin de toute la largeur d'un grand écran.
-  const large = session && !pageAdmin && !pageDonnees;
+  // L'accueil d'un joueur et l'espace responsable prennent la largeur d'un grand écran.
+  const large = session && (!pageAdmin || responsable) && !pageDonnees;
 
   return (
     <main className="min-h-screen px-5 py-6">
@@ -52,11 +52,12 @@ function App() {
           <p className="text-center">Chargement…</p>
         ) : pageAdmin ? (
           responsable ? (
-            <>
+            // Sur ordinateur : les liens à côté du formulaire et des clés, les participants sur toute la largeur.
+            <div className="space-y-4 lg:grid lg:grid-cols-3 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-4 lg:space-y-0">
               <Invitations />
               <Participants />
               {role === "admin" && <ClesAcces />}
-            </>
+            </div>
           ) : (
             <ConnexionAdmin />
           )
