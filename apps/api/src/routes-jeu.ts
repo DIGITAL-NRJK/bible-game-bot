@@ -1,4 +1,4 @@
-import { TYPES_QUIZ } from "@quiz/game";
+import { estFeteActive, TYPES_QUIZ } from "@quiz/game";
 import { Hono, type Context } from "hono";
 import type { Pool } from "pg";
 import type { creerAuth } from "./auth";
@@ -6,7 +6,7 @@ import { classement } from "./classement";
 import { nouveauCodeRecuperation } from "./recuperation";
 import { creerDefi, jouerDefi, listerDefis, repondreDefi } from "./defis";
 import type { Env } from "./env";
-import { creerPartie, niveauValide, Refus, repondre, servirQuestion, themeValide, tirerAuSort, tirerQuestions } from "./jeu";
+import { creerPartie, niveauValide, Refus, repondre, servirQuestion, themeValide, tirerAuSort, tirerQuestions, tirerQuestionsFete } from "./jeu";
 
 type Liaisons = { Bindings: Env; Variables: { pool: Pool; auth: ReturnType<typeof creerAuth>; moi: string } };
 
@@ -59,6 +59,11 @@ async function choix(pool: Pool, theme: unknown, niveau: unknown) {
 
 jeu.post("/parties", async (c) => {
   const demande = await corps(c);
+  if (demande.fete !== undefined) {
+    if (!estFeteActive(demande.fete)) throw new Refus("Fête inconnue.");
+    const questions = await tirerQuestionsFete(c.var.pool, demande.fete, [c.var.moi]);
+    return c.json({ id: await creerPartie(c.var.pool, c.var.moi, questions) }, 201);
+  }
   const { theme, niveau } = await choix(c.var.pool, demande.theme, demande.niveau);
   const questions = await tirerQuestions(c.var.pool, theme, niveau, [c.var.moi]);
   return c.json({ id: await creerPartie(c.var.pool, c.var.moi, questions), theme, niveau }, 201);

@@ -113,7 +113,7 @@ describe.skipIf(!url)("API", () => {
   it("laisse un responsable choisir le thème de fête, lu par tous", async () => {
     await pool.query(`delete from reglages_site`);
     const theme = async () => (await appeler("/api/theme")).json();
-    expect(await theme()).toEqual({ fete: "aucun" });
+    expect(await theme()).toEqual({ fete: "aucun", message: "" });
 
     const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("jeton-test").digest("base64");
     const admin = { cookie: `better-auth.session_token=${encodeURIComponent(`jeton-test.${signature}`)}`, "content-type": "application/json" };
@@ -122,9 +122,24 @@ describe.skipIf(!url)("API", () => {
     expect((await choisir({ "content-type": "application/json" }, "noel")).status).toBe(403);
     expect((await choisir(admin, "halloween")).status).toBe(400);
     expect((await choisir(admin, "nouvel-an")).status).toBe(200);
-    expect(await theme()).toEqual({ fete: "nouvel-an" });
+    expect(await theme()).toEqual({ fete: "nouvel-an", message: "" });
     expect((await choisir(admin, "aucun")).status).toBe(200);
-    expect(await theme()).toEqual({ fete: "aucun" });
+    expect(await theme()).toEqual({ fete: "aucun", message: "" });
+
+    // Annonce et dates : une programmation passe avant le choix à la main.
+    const regler = (headers: Record<string, string>, fete: string, corps: unknown) =>
+      appeler(`/api/admin/theme/${fete}`, { method: "PUT", headers, body: JSON.stringify(corps) });
+    const jour = (decalage: number) => new Date(Date.now() + decalage * 86_400_000).toISOString().slice(0, 10);
+    const enCours = { message: "  WE d'église  ", debut: jour(-2), fin: jour(2) };
+    expect((await regler({ "content-type": "application/json" }, "noel", enCours)).status).toBe(403);
+    expect((await regler(admin, "aucun", enCours)).status).toBe(404);
+    expect((await regler(admin, "noel", { ...enCours, fin: "" })).status).toBe(400);
+    expect((await regler(admin, "noel", { ...enCours, message: "x".repeat(141) })).status).toBe(400);
+    expect((await regler(admin, "noel", enCours)).status).toBe(200);
+    expect(await theme()).toEqual({ fete: "noel", message: "WE d'église" });
+    expect((await regler(admin, "paques", enCours)).status).toBe(409);
+    expect((await regler(admin, "noel", { message: "", debut: null, fin: null })).status).toBe(200);
+    expect(await theme()).toEqual({ fete: "aucun", message: "" });
   });
 
   it("protège l'ajout et le retrait des clés d'accès", async () => {

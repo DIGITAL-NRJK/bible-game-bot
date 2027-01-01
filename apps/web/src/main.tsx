@@ -50,7 +50,8 @@ function App() {
       <DecorFete fete={theme.fete} />
       <div className={`mx-auto max-w-md space-y-4 ${large ? "md:max-w-2xl lg:max-w-5xl" : ""}`}>
         <h1 className="text-center text-2xl font-black tracking-tight text-or">📖 Quiz biblique</h1>
-        {!pageDonnees && <BanniereFete fete={theme.fete} />}
+        {/* Un joueur connecté a la sienne sur son accueil, avec le quiz de la fête. */}
+        {!pageDonnees && !(session && !pageAdmin && !enAttente) && <BanniereFete fete={theme.fete} message={theme.message} />}
         {pageDonnees ? (
           <Confidentialite />
         ) : isPending ? (
@@ -75,7 +76,7 @@ function App() {
           <>
             <p className="text-center text-sm">Bienvenue, <strong className="text-or-clair">{session.user.name}</strong> !</p>
             {!responsable && <RappelCode />}
-            <Accueil />
+            <Accueil fete={theme.fete} message={theme.message} />
           </>
         ) : (
           <Entree />

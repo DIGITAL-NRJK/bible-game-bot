@@ -113,6 +113,23 @@ describe.skipIf(!url)("quiz, défis et classements", () => {
     expect((await appeler("boaz", "POST", `/parties/${corps.id}/question`)).corps.total).toBe(1);
   });
 
+  it("tire le quiz d'une fête sur les seuls passages qui la racontent, tous niveaux mêlés", async () => {
+    expect((await appeler("caleb", "POST", "/parties", { fete: "aucun" })).statut).toBe(400);
+    expect((await appeler("caleb", "POST", "/parties", { fete: "noel" })).statut).toBe(409);
+    for (const [contenu, reference, niveau] of [["NOEL1", "Luc 2:16", 1], ["NOEL2", "Matthieu 1:23", 3], ["AUTRE", "Luc 23:4", 1]]) {
+      await pool.query(
+        `insert into questions (type_jeu, contenu, options, reponse_correcte, reference_biblique, difficulte, statut)
+         values ('qcm', $1, '["oui","non"]', 'oui', $2, $3, 'publie')`,
+        [contenu, reference, niveau],
+      );
+    }
+    const { statut, corps } = await appeler("caleb", "POST", "/parties", { fete: "noel" });
+    expect(statut).toBe(201);
+    const posees = await pool.query(`select q.contenu from parties p join questions q on q.id = any(p.question_ids) where p.id = $1 order by 1`, [corps.id]);
+    expect(posees.rows.map((l) => l.contenu)).toEqual(["NOEL1", "NOEL2"]);
+    await pool.query(`delete from questions where contenu in ('NOEL1', 'NOEL2', 'AUTRE')`);
+  });
+
   it("mène un défi : seul le défié accepte, les scores restent cachés jusqu'à la fin", async () => {
     const envoi = await appeler("anne", "POST", "/defis", { adversaire: "boaz", theme: "tout", niveau: 1 });
     expect(envoi.statut).toBe(201);

@@ -1,5 +1,7 @@
+import type { Fete } from "@quiz/game";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, auth } from "./client";
+import { BanniereFete } from "./Fete";
 import { Illustration } from "./Illustration";
 import { Partie } from "./Partie";
 import { Plateau } from "./Plateau";
@@ -347,7 +349,7 @@ function Reglages() {
   );
 }
 
-export function Accueil() {
+export function Accueil({ fete, message }: { fete: Fete; message: string }) {
   const [onglet, setOnglet] = useState<Onglet>(() => (sessionStorage.getItem("plateau") ? "plateau" : "jouer"));
   const [partie, setPartie] = useState<{ id: string; tirage?: string } | null>(null);
   const jouer = (id: string, tirage?: string) => setPartie({ id, tirage });
@@ -363,6 +365,11 @@ export function Accueil() {
   }
   return (
     <>
+      <BanniereFete
+        fete={fete}
+        message={message}
+        jouer={async () => jouer((await api<{ id: string }>("/jeu/parties", { method: "POST", body: JSON.stringify({ fete }) })).id)}
+      />
       <nav className="mx-auto flex max-w-xl gap-1">
         {(Object.keys(ONGLETS) as Onglet[]).map((cle) => (
           <button

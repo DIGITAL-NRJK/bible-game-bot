@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
-import { estFete, normaliserPseudo } from "@quiz/game";
+import { estFete, estFeteActive, normaliserPseudo } from "@quiz/game";
 import { Pool } from "pg";
 import { creerAuth, identificationRecente } from "./auth";
 import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
 import { Refus, transaction } from "./jeu";
 import { nouveauCodeRecuperation } from "./recuperation";
+import { enregistrerReglageFete, lireFetes } from "./fetes";
 import { connecterPlateau, plateau } from "./routes-plateau";
 import { jeu } from "./routes-jeu";
 
@@ -54,8 +55,8 @@ app.use(async (c, next) => {
 
 // Public : la page d'entrée est décorée avant même la connexion.
 app.get("/theme", async (c) => {
-  const { rows } = await c.var.pool.query(`select valeur from reglages_site where cle = 'fete'`);
-  return c.json({ fete: estFete(rows[0]?.valeur) ? rows[0].valeur : "aucun" });
+  const { actif, reglages } = await lireFetes(c.var.pool);
+  return c.json({ fete: actif, message: (actif !== "aucun" && reglages[actif]?.message) || "" });
 });
 
 app.on(["GET", "POST"], "/auth/*", (c) => c.var.auth.handler(c.req.raw));
@@ -171,6 +172,11 @@ app.delete("/admin/invitations/:id", async (c) => {
 });
 
 // Thème de fête, le même pour tout le monde.
+app.get("/admin/theme", async (c) => {
+  if (!(await responsable(c.var.auth, c.req.raw.headers))) return c.json({ erreur: "Accès refusé." }, 403);
+  return c.json(await lireFetes(c.var.pool));
+});
+
 app.put("/admin/theme", async (c) => {
   const moi = await responsable(c.var.auth, c.req.raw.headers);
   if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
@@ -181,6 +187,17 @@ app.put("/admin/theme", async (c) => {
     [corps.fete],
   );
   await journaliser(c.var.pool, moi.id, "theme.fete", corps.fete);
+  return c.json({ ok: true });
+});
+
+// L'annonce et les dates d'une fête.
+app.put("/admin/theme/:fete", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const fete = c.req.param("fete");
+  if (!estFeteActive(fete)) return c.json({ erreur: "Thème inconnu." }, 404);
+  await enregistrerReglageFete(c.var.pool, fete, await c.req.json().catch(() => null));
+  await journaliser(c.var.pool, moi.id, "theme.reglage", fete);
   return c.json({ ok: true });
 });
 

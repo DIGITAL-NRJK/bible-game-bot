@@ -1,15 +1,17 @@
-import { FETES, type Fete } from "@quiz/game";
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { FETES, MESSAGE_FETE_MAX, type Fete, type FeteActive, type ReglageFete, type ReglagesFetes } from "@quiz/game";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { api } from "./client";
-import { Bouton, Carte, Erreur } from "./ui";
+import { Bouton, Carte, Champ, Erreur } from "./ui";
 import "./fete.css";
 
-type Active = Exclude<Fete, "aucun">;
+type Active = FeteActive;
 
 const NOMS: Record<Fete, string> = { aucun: "Aucun", "nouvel-an": "Nouvel An", paques: "Pâques", pentecote: "Pentecôte", noel: "Noël" };
 
 // En décembre, on souhaite déjà l'année qui vient.
 const anneeFetee = (date = new Date()) => date.getFullYear() + (date.getMonth() === 11 ? 1 : 0);
+
+const QUIZ: Record<Active, string> = { "nouvel-an": "Quiz du Nouvel An", paques: "Quiz de Pâques", pentecote: "Quiz de Pentecôte", noel: "Quiz de Noël" };
 
 // Versets : Louis Segond 1910, comme le reste de l'appli.
 const TEXTES: Record<Active, { voeu: () => string; verset: string; reference: string }> = {
@@ -19,19 +21,16 @@ const TEXTES: Record<Active, { voeu: () => string; verset: string; reference: st
   noel: { voeu: () => "Joyeux Noël\u00a0!", verset: "Il vous est né un Sauveur, qui est le Christ, le Seigneur.", reference: "Luc 2:11" },
 };
 
-// Le thème choisi par les responsables ; « apercu » le remplace sur cet appareil seulement.
+// La fête du jour et son annonce ; « apercu » la remplace sur cet appareil seulement.
 export function useFete() {
-  const [enLigne, setEnLigne] = useState<Fete>("aucun");
+  const [enLigne, setEnLigne] = useState<{ fete: Fete; message: string }>({ fete: "aucun", message: "" });
   const [apercu, setApercu] = useState<Fete | null>(null);
-  useEffect(() => void api<{ fete: Fete }>("/theme").then((r) => setEnLigne(r.fete), () => {}), []);
-  const fete = apercu ?? enLigne;
+  const recharger = useCallback(() => api<{ fete: Fete; message: string }>("/theme").then(setEnLigne, () => {}), []);
+  useEffect(() => void recharger(), [recharger]);
+  const fete = apercu ?? enLigne.fete;
+  const message = fete === enLigne.fete ? enLigne.message : "";
   useEffect(() => void (document.documentElement.dataset.fete = fete), [fete]);
-  const activer = useCallback(async (choix: Fete) => {
-    await api("/admin/theme", { method: "PUT", body: JSON.stringify({ fete: choix }) });
-    setEnLigne(choix);
-    setApercu(null);
-  }, []);
-  return { fete, enLigne, setApercu, activer };
+  return { fete, message, enLigne: enLigne.fete, setApercu, recharger };
 }
 
 // Hasard reproductible : le même décor à chaque affichage.
@@ -141,29 +140,135 @@ const DESSINS: Record<Active, ReactNode> = {
   ),
 };
 
-export function BanniereFete({ fete }: { fete: Fete }) {
+// Le message s'ouvre dans WhatsApp : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
+const lienVoeux = (fete: Active) => {
+  const { voeu, verset, reference } = TEXTES[fete];
+  return `https://wa.me/?text=${encodeURIComponent(`${voeu()}\n« ${verset} » ${reference}\n${window.location.origin}`)}`;
+};
+
+// « jouer » n'est fourni qu'à un joueur connecté.
+export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: string; jouer?: () => Promise<void> }) {
+  const [erreur, setErreur] = useState("");
+  const [occupe, setOccupe] = useState(false);
   if (fete === "aucun") return null;
   const { voeu, verset, reference } = TEXTES[fete];
+  async function lancer() {
+    setErreur("");
+    setOccupe(true);
+    await jouer!().catch((e: Error) => setErreur(e.message));
+    setOccupe(false);
+  }
   return (
-    <div key={fete} className="banniere mx-auto flex max-w-xl items-center gap-4 rounded-2xl border border-or/60 bg-panneau/90 p-4">
-      <svg aria-hidden viewBox="0 0 64 64" className="dessin h-14 w-14 shrink-0">{DESSINS[fete]}</svg>
-      <div>
-        <p className="voeu text-2xl font-black leading-tight">{voeu()}</p>
-        <p className="text-sm text-doux">« {verset} » <span className="whitespace-nowrap">{reference}</span></p>
+    <div key={fete} className="banniere mx-auto max-w-xl space-y-3 rounded-2xl border border-or/60 bg-panneau/90 p-4">
+      <div className="flex items-center gap-4">
+        <svg aria-hidden viewBox="0 0 64 64" className="dessin h-14 w-14 shrink-0">{DESSINS[fete]}</svg>
+        <div>
+          <p className="voeu text-2xl font-black leading-tight">{voeu()}</p>
+          <p className="text-sm text-doux">« {verset} » <span className="whitespace-nowrap">{reference}</span></p>
+        </div>
       </div>
+      {message && <p className="whitespace-pre-line break-words rounded-xl bg-case px-3 py-2 text-sm font-semibold">📣 {message}</p>}
+      <Erreur message={erreur} />
+      {jouer && <Bouton disabled={occupe} onClick={() => void lancer()}>{QUIZ[fete]} →</Bouton>}
+      <a href={lienVoeux(fete)} target="_blank" rel="noreferrer" className="block text-center text-sm text-or underline">
+        Partager les vœux sur WhatsApp
+      </a>
     </div>
+  );
+}
+
+// Très bon score : feux d'artifice et pluie d'étoiles, une fois.
+export const Recompense = () => (
+  <div aria-hidden className="decor entree z-50">
+    {Array.from({ length: 40 }, (_, i) => (
+      <span
+        key={i}
+        className="grain grain-etoile"
+        style={{
+          left: `${hasard(i, 6) * 100}%`,
+          "--couleur": COULEURS["nouvel-an"][i % 5],
+          "--taille": `${10 + hasard(i, 7) * 12}px`,
+          "--duree": `${2.5 + hasard(i, 8) * 2}s`,
+          "--retard": `${hasard(i, 9) * 1.5}s`,
+          "--derive": `${(hasard(i, 10) - 0.5) * 120}px`,
+        } as CSSProperties}
+      />
+    ))}
+    <FeuxArtifice />
+  </div>
+);
+
+interface EtatFetes { manuel: Fete; programme: Active | null; actif: Fete; reglages: ReglagesFetes }
+
+const jourFr = (jour: string) => jour.split("-").reverse().join("/");
+
+// L'annonce et les dates d'une fête. « key » : les champs repartent des valeurs enregistrées quand on change de fête.
+function ReglagesDUneFete({ fete, reglage, enregistrer }: { fete: Active; reglage?: ReglageFete; enregistrer: (r: ReglageFete) => Promise<boolean> }) {
+  const [message, setMessage] = useState(reglage?.message ?? "");
+  const [debut, setDebut] = useState(reglage?.debut ?? "");
+  const [fin, setFin] = useState(reglage?.fin ?? "");
+  const [fait, setFait] = useState(false);
+  const noter = (ecrire: (v: string) => void) => (e: { target: { value: string } }) => (setFait(false), ecrire(e.target.value));
+
+  async function envoyer(e: FormEvent) {
+    e.preventDefault();
+    setFait(await enregistrer({ message, debut: debut || null, fin: fin || null }));
+  }
+
+  return (
+    <form onSubmit={envoyer} className="space-y-3 border-t border-white/10 pt-3">
+      <h3 className="font-bold">Annonce et dates : {NOMS[fete]}</h3>
+      <Champ etiquette="Annonce sous le vœu (facultative)" value={message} onChange={noter(setMessage)} maxLength={MESSAGE_FETE_MAX} />
+      <div className="grid grid-cols-2 gap-2">
+        <Champ etiquette="Du" type="date" value={debut} onChange={noter(setDebut)} />
+        <Champ etiquette="Au (inclus)" type="date" value={fin} min={debut} onChange={noter(setFin)} />
+      </div>
+      <p className="text-xs text-doux">Avec des dates, le thème s'allume et s'éteint tout seul (heure de Paris).</p>
+      <div className="flex gap-2">
+        {(debut || fin) && (
+          <Bouton type="button" secondaire onClick={() => (setFait(false), setDebut(""), setFin(""))}>Effacer les dates</Bouton>
+        )}
+        <Bouton>{fait ? "Enregistré ✓" : "Enregistrer"}</Bouton>
+      </div>
+    </form>
   );
 }
 
 // Dans /admin : toucher un thème le montre ici seulement ; le bouton l'active pour tout le monde.
 export function ChoixFete({ theme }: { theme: ReturnType<typeof useFete> }) {
+  const [etat, setEtat] = useState<EtatFetes | null>(null);
   const [erreur, setErreur] = useState("");
-  const { fete, enLigne, setApercu, activer } = theme;
+  const { fete, enLigne, setApercu, recharger } = theme;
+
+  const charger = useCallback(() => api<EtatFetes>("/admin/theme").then(setEtat, (e: Error) => setErreur(e.message)), []);
+  useEffect(() => void charger(), [charger]);
   // En quittant la page, l'aperçu s'oublie.
   useEffect(() => () => setApercu(null), [setApercu]);
+
+  async function envoyer(chemin: string, corps: unknown) {
+    setErreur("");
+    try {
+      await api(chemin, { method: "PUT", body: JSON.stringify(corps) });
+      await Promise.all([charger(), recharger()]);
+      return true;
+    } catch (e) {
+      setErreur((e as Error).message);
+      return false;
+    }
+  }
+
+  const programmees = FETES.flatMap((f) => {
+    const r = f !== "aucun" && etat?.reglages[f];
+    return r && r.debut && r.fin ? [`${NOMS[f]} du ${jourFr(r.debut)} au ${jourFr(r.fin)}`] : [];
+  });
+
   return (
     <Carte titre="Thème de fête">
-      <p className="text-sm text-doux">Actif pour tout le monde : <strong className="text-or-clair">{NOMS[enLigne]}</strong></p>
+      <p className="text-sm text-doux">
+        Affiché en ce moment : <strong className="text-or-clair">{NOMS[enLigne]}</strong>
+        {etat?.programme && " (programmé)"}
+      </p>
+      {programmees.length > 0 && <p className="text-sm text-doux">Programmé : {programmees.join(" · ")}</p>}
       <div className="flex flex-wrap gap-2">
         {FETES.map((choix) => (
           <button
@@ -177,13 +282,17 @@ export function ChoixFete({ theme }: { theme: ReturnType<typeof useFete> }) {
         ))}
       </div>
       <Erreur message={erreur} />
-      {fete !== enLigne && (
+      {etat && fete !== etat.manuel && !(etat.programme && fete === enLigne) && (
         <>
-          <p role="status" className="text-sm">Aperçu : toi seul le vois pour l'instant.</p>
-          <Bouton onClick={() => void activer(fete).then(() => setErreur(""), (e: Error) => setErreur(e.message))}>
+          {fete !== enLigne && <p role="status" className="text-sm">Aperçu : toi seul le vois pour l'instant.</p>}
+          {etat.programme && <p className="text-sm">La programmation passe avant ce choix : pour l'arrêter maintenant, efface ses dates.</p>}
+          <Bouton onClick={() => void envoyer("/admin/theme", { fete }).then((ok) => ok && setApercu(null))}>
             {fete === "aucun" ? "Retirer le thème pour tout le monde" : `Activer « ${NOMS[fete]} » pour tout le monde`}
           </Bouton>
         </>
+      )}
+      {etat && fete !== "aucun" && (
+        <ReglagesDUneFete key={fete} fete={fete} reglage={etat.reglages[fete]} enregistrer={(r) => envoyer(`/admin/theme/${fete}`, r)} />
       )}
     </Carte>
   );

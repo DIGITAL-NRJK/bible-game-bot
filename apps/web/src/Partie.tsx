@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./client";
 import { Comparaison } from "./Comparaison";
+import { Recompense } from "./Fete";
 import { LirePassage } from "./Passage";
 import { aDesTrous, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
@@ -91,8 +92,12 @@ export function Partie({ id, tirage, quitter }: { id: string; tirage?: string; q
     );
   }
   if (etat.fini) {
+    // Très bon score : au moins 8 sur 10, sur une partie d'au moins 5 questions.
+    const bravo = etat.total >= 5 && etat.bonnes / etat.total >= 0.8;
     return (
       <Carte titre="Partie terminée">
+        {bravo && <Recompense />}
+        {bravo && <p role="status" className="text-center text-lg font-bold text-or-clair">Excellent score !</p>}
         <p className="text-center text-6xl" aria-hidden>🏆</p>
         <p className="text-center text-4xl font-extrabold text-or">{etat.points} points</p>
         <p className="text-center text-sm">{etat.bonnes} bonnes réponses sur {etat.total}</p>
