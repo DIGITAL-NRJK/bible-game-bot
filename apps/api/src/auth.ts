@@ -44,6 +44,8 @@ export function creerAuth(env: Env, pool: Pool) {
     }
   }
 
+  const noterVisite = (userId: string) => pool.query(`update "user" set "updatedAt" = now() where id = $1`, [userId]);
+
   return betterAuth({
     appName: "Quiz biblique",
     baseURL: env.APP_URL,
@@ -56,6 +58,18 @@ export function creerAuth(env: Env, pool: Pool) {
     user: {
       additionalFields: {
         role: { type: "string", required: true, defaultValue: "joueur", input: false },
+        accordLe: { type: "date", required: false, input: false },
+      },
+    },
+    databaseHooks: {
+      user: {
+        // Le seul compte anonyme est celui d'un joueur qui vient de cocher la case.
+        create: { before: async (user) => ({ data: "isAnonymous" in user && user.isAnonymous ? { ...user, accordLe: new Date() } : user }) },
+      },
+      // « updatedAt » sert de date de dernière connexion pour la suppression après 12 mois.
+      session: {
+        create: { after: async (session) => void (await noterVisite(session.userId)) },
+        update: { after: async (session) => void (await noterVisite(session.userId)) },
       },
     },
     // Le pseudo n'est fixé qu'à l'entrée, après validation.
@@ -86,6 +100,10 @@ export function creerAuth(env: Env, pool: Pool) {
         if (ctx.path !== "/sign-in/anonymous") return;
         if (!lirePseudo(ctx.headers)) {
           throw new APIError("BAD_REQUEST", { message: "Pseudo : 2 à 20 lettres ou chiffres." });
+        }
+        // Vérifié avant le code : un oubli ne doit pas consommer une place.
+        if (ctx.headers?.get("x-accord") !== "oui") {
+          throw new APIError("BAD_REQUEST", { message: "Coche la case d'accord pour entrer." });
         }
         const code = normaliserCode(ctx.headers?.get("x-code-invitation") ?? "");
         if (!code || !(await consommerInvitation(pool, code))) {

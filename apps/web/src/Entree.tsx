@@ -19,6 +19,7 @@ export function Entree() {
         headers: {
           "x-code-invitation": String(champs.get("code")),
           "x-pseudo": encodeURIComponent(String(champs.get("pseudo"))),
+          "x-accord": champs.get("accord") ? "oui" : "non",
         },
       },
     });
@@ -36,6 +37,14 @@ export function Entree() {
         )}
         <Champ etiquette="Ton pseudo" name="pseudo" required minLength={2} maxLength={20} autoComplete="nickname" />
         <p className="text-xs text-slate-500">Pas besoin d'e-mail ni de mot de passe. N'écris pas ton nom de famille.</p>
+        <label className="flex gap-2 text-sm">
+          <input type="checkbox" name="accord" required className="mt-1" />
+          <span>
+            J'ai lu la{" "}
+            <a href="/confidentialite" target="_blank" className="text-indigo-700 underline">page d'information</a>{" "}
+            et j'accepte. Si j'ai moins de 15 ans, un de mes parents a aussi donné son accord.
+          </span>
+        </label>
         <Erreur message={erreur} />
         <Bouton disabled={envoi}>Entrer</Bouton>
       </form>

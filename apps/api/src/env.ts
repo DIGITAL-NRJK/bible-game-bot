@@ -8,6 +8,8 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Jeton à usage unique pour créer le premier administrateur. */
   ADMIN_SETUP_TOKEN?: string;
+  /** Adresse de contact affichée sur la page d'information. En secret : le dépôt est public. */
+  CONTACT_EMAIL?: string;
   LIMITE_AUTH?: Limiteur;
   LIMITE_CODE?: Limiteur;
 }
