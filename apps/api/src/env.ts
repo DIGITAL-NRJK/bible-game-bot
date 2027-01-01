@@ -12,4 +12,6 @@ export interface Env {
   CONTACT_EMAIL?: string;
   LIMITE_AUTH?: Limiteur;
   LIMITE_CODE?: Limiteur;
+  /** Les parties de plateau en cours. */
+  PLATEAU?: { idFromName(nom: string): unknown; get(id: unknown): { fetch(requete: Request): Promise<Response> } };
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { api } from "./client";
 import { Illustration } from "./Illustration";
 import { Partie } from "./Partie";
+import { Plateau } from "./Plateau";
 import { Bouton, Carte, Erreur, Titre } from "./ui";
 
 interface Categorie { slug: string; nom: string; testament: "ancien" | "nouveau" }
@@ -20,7 +21,7 @@ interface Rang { pseudo: string; points: number; rang: number; moi: boolean }
 interface Membre { id: string; pseudo: string }
 
 const NIVEAUX = ["Facile", "Moyen", "Difficile"];
-const ONGLETS = { jouer: "Jouer", defis: "Défis", classement: "Classement", reglages: "Réglages" } as const;
+const ONGLETS = { jouer: "Jouer", plateau: "Plateau", defis: "Défis", classement: "Classement", reglages: "Réglages" } as const;
 type Onglet = keyof typeof ONGLETS;
 
 const Liste = ({ etiquette, children, ...props }: { etiquette: string; children: ReactNode; name?: string; value?: string; onChange?: (e: { target: { value: string } }) => void }) => (
@@ -310,7 +311,7 @@ function Reglages() {
 }
 
 export function Accueil() {
-  const [onglet, setOnglet] = useState<Onglet>("jouer");
+  const [onglet, setOnglet] = useState<Onglet>(() => (sessionStorage.getItem("plateau") ? "plateau" : "jouer"));
   const [partie, setPartie] = useState<string | null>(null);
   const [categories, setCategories] = useState<Categorie[]>([]);
   useEffect(() => void api<Categorie[]>("/jeu/themes").then(setCategories, () => {}), []);
@@ -337,6 +338,7 @@ export function Accueil() {
         ))}
       </nav>
       {onglet === "jouer" && <Solo categories={categories} jouer={setPartie} />}
+      {onglet === "plateau" && <Plateau />}
       {onglet === "defis" && <Defis categories={categories} jouer={setPartie} />}
       <div className="mx-auto max-w-xl empty:hidden">
         {onglet === "classement" && <Classement categories={categories} />}

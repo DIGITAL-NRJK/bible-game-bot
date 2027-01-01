@@ -4,6 +4,8 @@ import { expirerDefis } from "./defis";
 import type { Env } from "./env";
 import { purger } from "./purge";
 
+export { PartiePlateau } from "./partie-do";
+
 export default {
   fetch: app.fetch,
   // Déclenché chaque nuit (voir « triggers » dans wrangler.jsonc).

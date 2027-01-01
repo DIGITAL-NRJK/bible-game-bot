@@ -5,10 +5,14 @@ import { creerAuth } from "./auth";
 import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
 import { Refus } from "./jeu";
+import { connecterPlateau, plateau } from "./routes-plateau";
 import { jeu } from "./routes-jeu";
 
 type Variables = { pool: Pool; auth: ReturnType<typeof creerAuth> };
 export const app = new Hono<{ Bindings: Env; Variables: Variables }>().basePath("/api");
+
+// Avant les en-têtes de sécurité : la réponse WebSocket ne doit pas être réécrite.
+app.get("/plateau/:code/ws", connecterPlateau);
 
 app.use(secureHeaders());
 
@@ -144,6 +148,7 @@ app.delete("/admin/invitations/:id", async (c) => {
 
 // En dernier : le contrôle de session du jeu ne doit pas s'appliquer aux routes ci-dessus.
 app.route("/jeu", jeu);
+app.route("/jeu/plateau", plateau);
 
 app.onError((erreur, c) => {
   if (erreur instanceof Refus) return c.json({ erreur: erreur.message }, erreur.statut);

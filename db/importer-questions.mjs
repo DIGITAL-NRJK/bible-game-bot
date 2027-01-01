@@ -38,8 +38,9 @@ function lireCsv(texte) {
 const livre = (reference) => reference.trim().replace(/^[123]\s+/, "").replace(/\s+\d.*$/, "");
 
 function categorie(q) {
+  // La colonne « categorie_slug », facultative, l'emporte (questions du Boss Final, sans référence biblique).
   // « 1 Jean » est une lettre, « Jean » un évangile.
-  if (/^[123]\s+Jean\b/.test(q.reference_biblique.trim())) return "lettres";
+  if (/^[123]\s+Jean\b/.test((q.reference_biblique ?? "").trim())) return "lettres";
   const nom = livre(q.reference_biblique);
   const precise = Object.keys(LIVRES).find((slug) => LIVRES[slug].some((l) => l === nom || nom.startsWith(`${l} `)));
   if (precise) return precise;
@@ -57,8 +58,8 @@ try {
     let options;
     try { options = JSON.parse(q.options); } catch { options = null; }
     const valide = Array.isArray(options) && options.length > 0 && q.contenu && q.reponse_correcte &&
-      ["qcm", "qui_suis_je", "memorisation"].includes(q.type_jeu) && ["1", "2", "3"].includes(q.difficulte) &&
-      (q.type_jeu !== "qcm" || options.includes(q.reponse_correcte));
+      ["qcm", "qui_suis_je", "memorisation", "qui_a_dit"].includes(q.type_jeu) && ["1", "2", "3"].includes(q.difficulte) &&
+      (!["qcm", "qui_a_dit"].includes(q.type_jeu) || options.includes(q.reponse_correcte));
     if (!valide) { rejetees++; continue; }
     // Même question et même réponse = doublon, même si les mauvais choix diffèrent.
     // Les devinettes ont toutes le même énoncé : ce sont leurs indices qui les distinguent.
@@ -68,7 +69,7 @@ try {
     const resultat = await client.query(
       `insert into questions (id, type_jeu, contenu, options, reponse_correcte, reference_biblique, difficulte, categorie_id, texte_contexte, lien_bible, statut)
        values ($1, $2, $3, $4, $5, $6, $7, (select id from categories where slug = $8), $9, $10, 'publie') on conflict (id) do nothing`,
-      [q.id, q.type_jeu, q.contenu, JSON.stringify(options), q.reponse_correcte, q.reference_biblique || null, Number(q.difficulte), categorie(q), q.texte_contexte || null, q.lien_bible || null],
+      [q.id, q.type_jeu, q.contenu, JSON.stringify(options), q.reponse_correcte, q.reference_biblique || null, Number(q.difficulte), q.categorie_slug || categorie(q), q.texte_contexte || null, q.lien_bible || null],
     );
     ajoutees += resultat.rowCount;
   }

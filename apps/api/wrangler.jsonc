@@ -16,6 +16,9 @@
   ],
   // APP_URL = adresse publique du site. Les secrets passent par `wrangler secret put`.
   "vars": { "APP_URL": "https://quiz-biblique.gdj.workers.dev" },
+  // Une partie de plateau = un Durable Object.
+  "durable_objects": { "bindings": [{ "name": "PLATEAU", "class_name": "PartiePlateau" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PartiePlateau"] }],
   // Suppression nocturne des comptes inactifs depuis 12 mois.
   "triggers": { "crons": ["0 3 * * *"] },
   "observability": { "enabled": true }
