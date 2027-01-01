@@ -244,8 +244,12 @@ function Salle({ code, quitter }: { code: string; quitter: () => void }) {
     quitter();
   }
 
+  const enJeu = vue !== null && vue.phase !== "salon";
   return (
-    <>
+    <div className="@container">
+      <div className={enJeu ? "grid items-start gap-4 @3xl:grid-cols-2" : "mx-auto max-w-xl space-y-4"}>
+      {enJeu && <Grille vue={vue} />}
+      <div className="space-y-4">
       <Erreur message={erreur} />
       {!vue ? (
         <Carte titre="Plateau"><p>Connexion…</p></Carte>
@@ -268,10 +272,7 @@ function Salle({ code, quitter }: { code: string; quitter: () => void }) {
           )}
         </Carte>
       ) : (
-        <>
-          <Grille vue={vue} />
-          <Tour vue={vue} envoyer={envoyer} />
-        </>
+        <Tour vue={vue} envoyer={envoyer} />
       )}
       {vue && (
         <ul className="space-y-1 rounded-2xl border border-bord bg-panneau p-3 text-sm">
@@ -285,7 +286,9 @@ function Salle({ code, quitter }: { code: string; quitter: () => void }) {
         </ul>
       )}
       <button onClick={sortir} className="mx-auto block text-sm underline">Quitter la partie</button>
-    </>
+      </div>
+      </div>
+    </div>
   );
 }
 
@@ -319,20 +322,22 @@ export function Plateau() {
 
   if (code) return <Salle code={code} quitter={() => entrer(null)} />;
   return (
-    <Carte titre="La Traversée">
-      <p className="text-sm">Un jeu de plateau de quiz, de 2 à 6 joueurs, jusqu'au Boss Final.</p>
-      <form onSubmit={(e) => void valider(e)} className="space-y-3">
-        <label className="block text-sm font-medium">
-          Ton niveau
-          <select name="niveau" className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme">
-            {NIVEAUX.map((nom, i) => <option key={nom} value={i + 1}>{nom}</option>)}
-          </select>
-        </label>
-        <Bouton name="action" value="creer">Créer une partie</Bouton>
-        <Champ etiquette="Ou rejoins avec un code" name="code" maxLength={6} autoComplete="off" />
-        <Bouton secondaire name="action" value="rejoindre">Rejoindre</Bouton>
-        <Erreur message={erreur} />
-      </form>
-    </Carte>
+    <div className="mx-auto max-w-xl">
+      <Carte titre="La Traversée">
+        <p className="text-sm">Un jeu de plateau de quiz, de 2 à 6 joueurs, jusqu'au Boss Final.</p>
+        <form onSubmit={(e) => void valider(e)} className="space-y-3">
+          <label className="block text-sm font-medium">
+            Ton niveau
+            <select name="niveau" className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme">
+              {NIVEAUX.map((nom, i) => <option key={nom} value={i + 1}>{nom}</option>)}
+            </select>
+          </label>
+          <Bouton name="action" value="creer">Créer une partie</Bouton>
+          <Champ etiquette="Ou rejoins avec un code" name="code" maxLength={6} autoComplete="off" />
+          <Bouton secondaire name="action" value="rejoindre">Rejoindre</Bouton>
+          <Erreur message={erreur} />
+        </form>
+      </Carte>
+    </div>
   );
 }
