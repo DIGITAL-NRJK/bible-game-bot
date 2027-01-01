@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./client";
+import { LirePassage } from "./Passage";
+import { aDesTrous, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
 interface Question {
@@ -12,6 +14,9 @@ interface Question {
 type Etat =
   | { fini: false; position: number; total: number; restant_ms: number; question: Question }
   | { fini: true; points: number; bonnes: number; total: number };
+// Les champs remplis, qu'il y en ait un ou plusieurs (versets à trous).
+const saisie = (formulaire: HTMLFormElement) => [...new FormData(formulaire).values()].filter(Boolean).join(", ");
+
 interface Correction {
   juste: boolean;
   a_temps: boolean;
@@ -29,7 +34,9 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   const [secondes, setSecondes] = useState(0);
   const [indices, setIndices] = useState(1);
   const [erreur, setErreur] = useState("");
+  const [donnee, setDonnee] = useState("");
   const envoi = useRef(false);
+  const formulaire = useRef<HTMLFormElement>(null);
 
   const suivante = useCallback(async () => {
     setErreur("");
@@ -50,6 +57,7 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
     async (reponse: string) => {
       if (!etat || etat.fini || envoi.current) return;
       envoi.current = true;
+      setDonnee(reponse);
       setErreur("");
       try {
         setCorrection(await api<Correction>(`/jeu/parties/${id}/reponse`, { method: "POST", body: JSON.stringify({ position: etat.position, reponse }) }));
@@ -64,7 +72,8 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   // Le chrono affiché n'est qu'indicatif : c'est le serveur qui mesure le temps.
   useEffect(() => {
     if (!etat || etat.fini || correction) return;
-    if (secondes <= 0) return void repondre("");
+    // À zéro, ce qui est déjà écrit est envoyé : oublier « Valider » ne fait pas perdre la réponse.
+    if (secondes <= 0) return void repondre(formulaire.current ? saisie(formulaire.current) : "");
     const minuterie = setTimeout(() => {
       setSecondes((s) => s - 1);
       if (secondes % 8 === 0) setIndices((n) => n + 1);
@@ -92,9 +101,10 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   }
 
   const q = etat.question;
+  const aTrous = q.type === "memorisation" && aDesTrous(q.enonce);
   function taper(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    void repondre(String(new FormData(e.currentTarget).get("reponse")));
+    void repondre(saisie(e.currentTarget));
   }
 
   return (
@@ -103,8 +113,8 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
         <div className="h-full bg-or transition-all" style={{ width: `${((etat.position + (correction ? 1 : 0)) / etat.total) * 100}%` }} />
       </div>
       {!correction && <p className="text-right text-sm font-bold text-or" aria-live="off">⏱ {secondes} s</p>}
-      {q.type === "memorisation" && <p className="text-sm text-doux">{q.reference} : écris les mots qui manquent.</p>}
-      <p className="text-xl font-bold leading-snug">{q.enonce}</p>
+      {q.type === "memorisation" && <p className="text-sm text-doux">{q.reference} : complète le verset.</p>}
+      {(!aTrous || correction) && <p className="text-xl font-bold leading-snug">{q.enonce}</p>}
       {q.indices && (
         <ul className="list-disc space-y-1 pl-5 text-sm">
           {q.indices.slice(0, indices).map((indice) => <li key={indice}>{indice}</li>)}
@@ -114,11 +124,15 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
       {correction ? (
         <div className="space-y-2" role="status">
           <p className={`rounded-lg p-3 font-semibold border ${correction.juste ? "border-green-400/50 bg-green-950/60 text-green-100" : "border-red-400/50 bg-red-950/60 text-red-100"}`}>
-            {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
+            {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps && donnee ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
           </p>
+          {!correction.juste && correction.a_temps && donnee && <p className="text-sm text-doux">Ta réponse : {donnee}</p>}
           {correction.reference && <p className="text-sm">📖 {correction.reference}</p>}
           {correction.contexte && <p className="text-sm">{correction.contexte}</p>}
-          {correction.lien && <a href={correction.lien} target="_blank" rel="noreferrer" className="text-sm text-or underline">{correction.lien.startsWith("https://www.gotquestions.org/") ? "Pour aller plus loin (GotQuestions)" : "Lire le passage"}</a>}
+          <LirePassage reference={correction.reference} />
+          {correction.lien?.startsWith("https://www.gotquestions.org/") && (
+            <a href={correction.lien} target="_blank" rel="noreferrer" className="block text-sm text-or underline">Pour aller plus loin (GotQuestions)</a>
+          )}
           <Bouton onClick={() => void suivante()}>{correction.fini ? "Voir le résultat" : "Question suivante"}</Bouton>
         </div>
       ) : q.choix ? (
@@ -132,8 +146,8 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
           </button>
         ))
       ) : (
-        <form key={etat.position} onSubmit={taper} className="space-y-3">
-          <Champ etiquette="Ta réponse" name="reponse" required autoComplete="off" autoFocus maxLength={500} />
+        <form key={etat.position} ref={formulaire} onSubmit={taper} className="space-y-3">
+          {aTrous ? <Trous enonce={q.enonce} autoFocus /> : <Champ etiquette="Ta réponse" name="reponse" required autoComplete="off" autoFocus maxLength={500} />}
           <Bouton>Valider</Bouton>
         </form>
       )}

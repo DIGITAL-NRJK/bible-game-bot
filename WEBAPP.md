@@ -22,6 +22,9 @@ Dans `/admin`, un lien par groupe, sans date de fin, avec un plafond de joueurs 
 - Défi : 10 questions identiques, chacun joue quand il veut, 3 jours pour accepter puis 3 jours pour jouer.
 - Classement : seule la première fois qu'une question est posée dans le mois peut rapporter des points.
 
+## Lire le passage
+Le texte affiché est la Louis Segond 1910 (domaine public, source eBible.org `fraLSG_usfm.zip`), un fichier JSON par livre dans `apps/web/public/bible`.
+
 ## Données personnelles\nPage `/confidentialite`, case d'accord à l'entrée, suppression chaque nuit des joueurs sans connexion depuis 12 mois. L'adresse de contact est le secret `CONTACT_EMAIL` (le dépôt est public).
 
 ## Lancer en local
