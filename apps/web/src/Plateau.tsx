@@ -6,6 +6,7 @@ import { aDesTrous, motsSaisis, Trous } from "./Trous";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
 const NIVEAUX = ["Facile", "Moyen", "Difficile"];
+const MARGE_MS = 1500;
 const CASE: Record<TypeCase, { nom: string; signe: string; fond: string }> = {
   depart: { nom: "Départ", signe: "🚩", fond: "bg-creme" },
   par_coeur: { nom: "Par cœur", signe: "✍️", fond: "bg-rose-300" },
@@ -108,10 +109,23 @@ function Enigme({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
   }, []);
 
   const aTrous = e.genre === "trous" && aDesTrous(e.enonce);
+  const saisie = (f: HTMLFormElement) => (aTrous ? motsSaisis(f) : String(new FormData(f).get("reponse")));
   function taper(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault();
-    repondre(aTrous ? motsSaisis(evenement.currentTarget) : String(new FormData(evenement.currentTarget).get("reponse")));
+    repondre(saisie(evenement.currentTarget));
   }
+
+  // Juste avant la fin, ce qui est déjà écrit est envoyé : oublier « Valider » ne fait pas perdre la réponse.
+  // La marge laisse au message le temps d'arriver, car c'est le serveur qui clôt le tour.
+  const formulaire = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!aMoi || vue.restant_ms === null) return;
+    const minuterie = setTimeout(() => {
+      const f = formulaire.current;
+      if (f && [...new FormData(f).values()].some((v) => String(v).trim())) repondre(saisie(f));
+    }, Math.max(0, vue.restant_ms - MARGE_MS));
+    return () => clearTimeout(minuterie);
+  }, [aMoi, vue.restant_ms]);
 
   return (
     <div className="space-y-3">
@@ -131,7 +145,7 @@ function Enigme({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
       ) : e.choix ? (
         e.choix.map((x) => <Bouton key={x} secondaire onClick={() => repondre(x)}>{x}</Bouton>)
       ) : (
-        <form onSubmit={taper} className="space-y-3">
+        <form ref={formulaire} onSubmit={taper} className="space-y-3">
           {aTrous ? (
             <Trous enonce={e.enonce} />
           ) : e.genre === "verset" ? (
