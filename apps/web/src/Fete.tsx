@@ -149,11 +149,17 @@ const EMOJIS: Record<Active, { avant: string; apres: string; verset: string }> =
   noel: { avant: "🎄⭐", apres: "🎁✨", verset: "👶" },
 };
 
-// L'image porte les vœux ; le texte qui l'accompagne ajoute un lien à toucher.
-const invitation = () => `🎮 Viens jouer au Quiz biblique :\n${window.location.origin}`;
+// Une page par fête (public/voeux) dont l'aperçu est l'image des vœux : WhatsApp l'affiche avec un lien à toucher.
+const pageVoeux = (fete: Active) => `${window.location.origin}/voeux/${fete}`;
+
+// « api.whatsapp.com » et non « wa.me », qui peut abîmer les émojis.
+const lienWhatsApp = (fete: Active) => {
+  const { avant, apres } = EMOJIS[fete];
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(`${avant} *${TEXTES[fete].voeu()}* ${apres}\n${pageVoeux(fete)}`)}`;
+};
 
 // Le partage passe par le menu du téléphone : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
-function PartageVoeux({ fete, message, banniere }: { fete: Active; message: string; banniere: RefObject<HTMLDivElement | null> }) {
+function PartageVoeux({ fete, banniere }: { fete: Active; banniere: RefObject<HTMLDivElement | null> }) {
   const [image, setImage] = useState<File | null>(null);
   const [note, setNote] = useState("");
 
@@ -167,20 +173,20 @@ function PartageVoeux({ fete, message, banniere }: { fete: Active; message: stri
     // Une image d'attente : les couleurs du thème sont posées par la page juste après la bannière.
     requestAnimationFrame(() => {
       if (perimee || !banniere.current) return;
-      void dessinerVoeux(banniere.current, { emojis, voeu: voeu(), verset, reference, annonce: message }).then(
+      void dessinerVoeux(banniere.current, { emojis, voeu: voeu(), verset, reference }).then(
         (fichier) => !perimee && setImage(fichier),
         () => !perimee && setNote("Image impossible à créer sur cet appareil."),
       );
     });
     return () => void (perimee = true);
-  }, [fete, message, banniere]);
+  }, [fete, banniere]);
 
   async function partager() {
     if (!image) return;
     setNote("");
     if (navigator.canShare?.({ files: [image] })) {
       // « AbortError » : la personne a refermé le menu, il n'y a rien à signaler.
-      await navigator.share({ files: [image], text: invitation() }).catch((e: Error) => e.name === "AbortError" || enregistrer(image));
+      await navigator.share({ files: [image], text: `🎮 Viens jouer au Quiz biblique :\n${pageVoeux(fete)}` }).catch((e: Error) => e.name === "AbortError" || enregistrer(image));
     } else enregistrer(image);
   }
   // Sans partage de fichiers (certains ordinateurs) : l'image est téléchargée, à joindre soi-même.
@@ -195,12 +201,11 @@ function PartageVoeux({ fete, message, banniere }: { fete: Active; message: stri
 
   return (
     <>
-      <button
-        onClick={() => void partager()}
-        disabled={!image}
-        className="block w-full rounded-xl bg-[#25d366] px-4 py-3 font-bold text-encre transition hover:brightness-110 active:scale-[.985] disabled:opacity-60"
-      >
-        💬 Partager l'image des vœux
+      <a href={lienWhatsApp(fete)} target="_blank" rel="noreferrer" className="block rounded-xl bg-[#25d366] px-4 py-3 font-bold text-encre transition hover:brightness-110 active:scale-[.985]">
+        💬 Envoyer les vœux sur WhatsApp
+      </a>
+      <button onClick={() => void partager()} disabled={!image} className="block w-full text-sm text-or underline disabled:opacity-60">
+        🖼️ Partager ou enregistrer l'image
       </button>
       {note && <p role="status" className="text-sm">{note}</p>}
     </>
@@ -231,7 +236,7 @@ export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: st
       {message && <p className="whitespace-pre-line break-words rounded-xl bg-case px-3 py-2 text-sm font-semibold">📣 {message}</p>}
       <Erreur message={erreur} />
       {jouer && <Bouton disabled={occupe} onClick={() => void lancer()}>{QUIZ[fete]} →</Bouton>}
-      <PartageVoeux fete={fete} message={message} banniere={banniere} />
+      <PartageVoeux fete={fete} banniere={banniere} />
     </div>
   );
 }
