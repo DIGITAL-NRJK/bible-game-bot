@@ -1,5 +1,5 @@
 // Moteur de questions : aucune dépendance à une requête HTTP, utilisable aussi depuis un Durable Object.
-import { bonneReponse, corriger, dureeMs, MARGE_MS, NB_QUESTIONS, pointsPour, presenter, THEMES_BOSS, TYPES_QUIZ, type Question } from "@quiz/game";
+import { bonneReponse, corriger, dureeMs, MARGE_MS, NB_QUESTIONS, PASSAGES_FETE, type FeteActive, pointsPour, presenter, THEMES_BOSS, TYPES_QUIZ, type Question } from "@quiz/game";
 import type { Pool, PoolClient } from "pg";
 
 export class Refus extends Error {
@@ -60,25 +60,33 @@ export async function tirerAuSort(db: Pool | PoolClient): Promise<{ theme: strin
   return rows[0];
 }
 
-/** Tire des questions publiées, en priorité celles que les joueurs n'ont pas encore vues ce mois-ci. */
-export async function tirerQuestions(db: Pool | PoolClient, theme: string, niveau: number, joueurs: string[]): Promise<string[]> {
+// « filtre » porte sur la question (q) ou sa catégorie (c) et lit ses valeurs à partir de $4.
+async function tirer(db: Pool | PoolClient, filtre: string, valeurs: unknown[], joueurs: string[], vide: string): Promise<string[]> {
   // Deux devinettes sur le même personnage ne tombent jamais dans la même partie.
   const { rows } = await db.query(
     `select id from (
        select distinct on (cle) id, vue from (
          select q.id, case when q.type_jeu = 'qui_suis_je' then q.reponse_correcte else q.id::text end as cle,
-           exists (select 1 from points_classement p where p.question_id = q.id and p.user_id = any($4) and p.mois = ${MOIS}) as vue
+           exists (select 1 from points_classement p where p.question_id = q.id and p.user_id = any($2) and p.mois = ${MOIS}) as vue
          from questions q left join categories c on c.id = q.categorie_id
-         where q.statut = 'publie' and q.difficulte = $1 and q.type_jeu = any($2) and ${filtreTheme("$3")}
+         where q.statut = 'publie' and q.type_jeu = any($1) and ${filtre}
        ) candidates
        order by cle, vue, random()
      ) tirage
-     order by vue, random() limit $5`,
-    [niveau, TYPES_QUIZ, theme, joueurs, NB_QUESTIONS],
+     order by vue, random() limit $3`,
+    [TYPES_QUIZ, joueurs, NB_QUESTIONS, ...valeurs],
   );
-  if (rows.length === 0) throw new Refus("Pas encore de questions pour ce thème et ce niveau.", 409);
+  if (rows.length === 0) throw new Refus(vide, 409);
   return rows.map((l) => l.id);
 }
+
+/** Tire des questions publiées, en priorité celles que les joueurs n'ont pas encore vues ce mois-ci. */
+export const tirerQuestions = (db: Pool | PoolClient, theme: string, niveau: number, joueurs: string[]) =>
+  tirer(db, `q.difficulte = $4 and ${filtreTheme("$5")}`, [niveau, theme], joueurs, "Pas encore de questions pour ce thème et ce niveau.");
+
+/** Le quiz d'une fête : tous les niveaux mêlés, sur les passages qui la racontent. */
+export const tirerQuestionsFete = (db: Pool | PoolClient, fete: FeteActive, joueurs: string[]) =>
+  tirer(db, `q.reference_biblique ~ $4`, [PASSAGES_FETE[fete]], joueurs, "Pas encore de questions pour cette fête.");
 
 export async function creerPartie(db: Pool | PoolClient, userId: string, questions: string[]): Promise<string> {
   const { rows } = await db.query(`insert into parties (user_id, question_ids) values ($1, $2) returning id`, [userId, questions]);
