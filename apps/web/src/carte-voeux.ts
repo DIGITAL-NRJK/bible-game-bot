@@ -4,7 +4,6 @@ export interface CarteVoeux {
   voeu: string;
   verset: string;
   reference: string;
-  annonce: string;
 }
 
 const LARGEUR = 1080;
@@ -88,21 +87,6 @@ export async function dessinerVoeux(banniere: HTMLElement, contenu: CarteVoeux):
 
     ecrire(`«\u00a0${contenu.verset}\u00a0»`, 46, 400, couleur("--color-creme"));
     ecrire(`📖 ${contenu.reference}`, 46, 700, couleur("--color-or-clair"));
-
-    if (contenu.annonce) {
-      y += 30;
-      c.font = `600 42px ${POLICE}`;
-      const hauteur = lignes(c, `📣 ${contenu.annonce}`, utile - 60).length * 42 * 1.3 + 40;
-      if (peindre) {
-        c.fillStyle = couleur("--color-case");
-        c.beginPath();
-        c.roundRect(2 * MARGE, y, utile, hauteur, 28);
-        c.fill();
-      }
-      y += 20;
-      ecrire(`📣 ${contenu.annonce}`, 42, 600, couleur("--color-creme"), utile - 60);
-      y += 20;
-    }
 
     y += 50;
     ecrire("📖 Quiz biblique", 50, 900, couleur("--color-or"));
