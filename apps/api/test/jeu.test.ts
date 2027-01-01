@@ -89,6 +89,17 @@ describe.skipIf(!url)("quiz, défis et classements", () => {
     expect(r.corps).toMatchObject({ juste: false, a_temps: false, points: 0 });
   });
 
+  it("ne pose pas deux devinettes sur le même personnage dans une partie", async () => {
+    for (const indice of ["Ninive", "un grand poisson"]) {
+      await pool.query(
+        `insert into questions (type_jeu, contenu, options, reponse_correcte, difficulte, statut) values ('qui_suis_je', 'Qui suis-je ?', $1, 'Jonas', 3, 'publie')`,
+        [JSON.stringify([indice])],
+      );
+    }
+    const { corps } = await appeler("boaz", "POST", "/parties", { theme: "tout", niveau: 3 });
+    expect((await appeler("boaz", "POST", `/parties/${corps.id}/question`)).corps.total).toBe(1);
+  });
+
   it("mène un défi : seul le défié accepte, les scores restent cachés jusqu'à la fin", async () => {
     const envoi = await appeler("anne", "POST", "/defis", { adversaire: "boaz", theme: "tout", niveau: 1 });
     expect(envoi.statut).toBe(201);

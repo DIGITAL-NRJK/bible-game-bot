@@ -41,11 +41,18 @@ export function niveauValide(niveau: unknown): number {
 
 /** Tire des questions publiées, en priorité celles que les joueurs n'ont pas encore vues ce mois-ci. */
 export async function tirerQuestions(db: Pool | PoolClient, theme: string, niveau: number, joueurs: string[]): Promise<string[]> {
+  // Deux devinettes sur le même personnage ne tombent jamais dans la même partie.
   const { rows } = await db.query(
-    `select q.id from questions q left join categories c on c.id = q.categorie_id
-     where q.statut = 'publie' and q.difficulte = $1 and q.type_jeu = any($2) and ${filtreTheme("$3")}
-     order by exists (select 1 from points_classement p where p.question_id = q.id and p.user_id = any($4) and p.mois = ${MOIS}), random()
-     limit $5`,
+    `select id from (
+       select distinct on (cle) id, vue from (
+         select q.id, case when q.type_jeu = 'qui_suis_je' then q.reponse_correcte else q.id::text end as cle,
+           exists (select 1 from points_classement p where p.question_id = q.id and p.user_id = any($4) and p.mois = ${MOIS}) as vue
+         from questions q left join categories c on c.id = q.categorie_id
+         where q.statut = 'publie' and q.difficulte = $1 and q.type_jeu = any($2) and ${filtreTheme("$3")}
+       ) candidates
+       order by cle, vue, random()
+     ) tirage
+     order by vue, random() limit $5`,
     [niveau, TYPES_QUIZ, theme, joueurs, NB_QUESTIONS],
   );
   if (rows.length === 0) throw new Refus("Pas encore de questions pour ce thème et ce niveau.", 409);

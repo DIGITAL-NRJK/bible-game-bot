@@ -60,8 +60,9 @@ try {
       ["qcm", "qui_suis_je", "memorisation"].includes(q.type_jeu) && ["1", "2", "3"].includes(q.difficulte) &&
       (q.type_jeu !== "qcm" || options.includes(q.reponse_correcte));
     if (!valide) { rejetees++; continue; }
-    // Les indices font partie de la clé : toutes les devinettes ont le même énoncé.
-    const cle = JSON.stringify([q.type_jeu, q.contenu, [...options].sort(), q.reponse_correcte]);
+    // Même question et même réponse = doublon, même si les mauvais choix diffèrent.
+    // Les devinettes ont toutes le même énoncé : ce sont leurs indices qui les distinguent.
+    const cle = JSON.stringify([q.type_jeu, q.type_jeu === "qui_suis_je" ? [...options].sort() : q.contenu, q.reponse_correcte]);
     if (vues.has(cle)) { doublons++; continue; }
     vues.add(cle);
     const resultat = await client.query(
