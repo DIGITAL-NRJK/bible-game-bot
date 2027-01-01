@@ -10,8 +10,8 @@
     "check": "npm run typecheck -ws && npm test && npm test -ws --if-present && npm run build -w @quiz/web"
   },
   "dependencies": {
-    "grammy": "^1.35.0",
-    "@supabase/supabase-js": "^2.49.0",
+    "grammy": "^1.48.1",
+    "@supabase/supabase-js": "^2.121.0",
     "dotenv": "^16.4.0"
   },
   "devDependencies": {
