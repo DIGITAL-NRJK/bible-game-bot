@@ -5,6 +5,7 @@ import { ClesAcces, ConnexionAdmin, Invitations, Participants } from "./Admin";
 import { api, auth } from "./client";
 import { Confidentialite } from "./Confidentialite";
 import { Entree } from "./Entree";
+import { BanniereFete, ChoixFete, DecorFete, useFete } from "./Fete";
 import { RappelCode } from "./Recuperation";
 import "./style.css";
 import { Bouton, Carte } from "./ui";
@@ -39,13 +40,17 @@ function App() {
   const enAttente = Boolean((session?.user as { enAttente?: boolean } | undefined)?.enAttente);
   const pageDonnees = window.location.pathname.startsWith("/confidentialite");
 
+  const theme = useFete();
+
   // L'accueil d'un joueur et l'espace responsable prennent la largeur d'un grand écran.
   const large = session && (!pageAdmin || responsable) && !pageDonnees;
 
   return (
     <main className="min-h-screen px-5 py-6">
+      <DecorFete fete={theme.fete} />
       <div className={`mx-auto max-w-md space-y-4 ${large ? "md:max-w-2xl lg:max-w-5xl" : ""}`}>
         <h1 className="text-center text-2xl font-black tracking-tight text-or">📖 Quiz biblique</h1>
+        {!pageDonnees && <BanniereFete fete={theme.fete} />}
         {pageDonnees ? (
           <Confidentialite />
         ) : isPending ? (
@@ -53,11 +58,14 @@ function App() {
         ) : pageAdmin ? (
           responsable ? (
             // Sur ordinateur : les liens à côté du formulaire et des clés, les participants sur toute la largeur.
-            <div className="space-y-4 lg:grid lg:grid-cols-3 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-4 lg:space-y-0">
-              <Invitations />
-              <Participants />
-              {role === "admin" && <ClesAcces />}
-            </div>
+            <>
+              <ChoixFete theme={theme} />
+              <div className="space-y-4 lg:grid lg:grid-cols-3 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-4 lg:space-y-0">
+                <Invitations />
+                <Participants />
+                {role === "admin" && <ClesAcces />}
+              </div>
+            </>
           ) : (
             <ConnexionAdmin />
           )

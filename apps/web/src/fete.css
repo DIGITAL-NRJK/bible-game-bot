@@ -1,0 +1,48 @@
+/* Couleurs propres à chaque fête : elles remplacent celles de style.css. */
+:root[data-fete="nouvel-an"] body { background-image: radial-gradient(at 20% 0%, #4a2d68, transparent 45%), radial-gradient(at 85% 10%, #1e4a6e, transparent 45%), linear-gradient(148deg, #171233, #0b1423 75%); }
+:root[data-fete="paques"] { --color-or: #ffd27a; --color-or-clair: #ffe9b8; }
+:root[data-fete="paques"] body { background-image: radial-gradient(at 50% 0%, #a4576b, transparent 50%), linear-gradient(168deg, #3d2a55, #12192e 70%); }
+:root[data-fete="pentecote"] { --color-or: #ffab4a; --color-or-clair: #ffd08f; }
+:root[data-fete="pentecote"] body { background-image: radial-gradient(at 50% 0%, #8a2b1d, transparent 52%), linear-gradient(168deg, #35131a, #130f1c 75%); }
+:root[data-fete="noel"] body { background-image: radial-gradient(at 40% 0%, #1f5a46, transparent 50%), linear-gradient(148deg, #102a26, #0b1423 75%); }
+
+.decor { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.decor.entree { animation: fondu 5s forwards; }
+
+.grain {
+  position: absolute; top: -20px; width: var(--taille); height: var(--taille);
+  background: var(--couleur); opacity: .7;
+  animation: tombe var(--duree) linear var(--retard) infinite;
+}
+.grain-nouvel-an { height: calc(var(--taille) * .5); border-radius: 1px; }
+.grain-paques { border-radius: 80% 0 80% 0; }
+.grain-noel { border-radius: 50%; filter: blur(.5px); }
+/* Les flammes montent au lieu de tomber. */
+.grain-pentecote { top: auto; bottom: -20px; height: calc(var(--taille) * 1.5); border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; animation-name: monte; }
+
+.bouquet { position: absolute; }
+.bouquet i {
+  position: absolute; width: 4px; height: 14px; border-radius: 4px; background: var(--couleur); opacity: 0;
+  animation: eclat 1.5s ease-out var(--retard) 2;
+}
+
+.banniere { animation: arrive .7s ease-out; }
+.voeu { background: linear-gradient(90deg, var(--color-or), #fff4e3, var(--color-or)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: brille 4s linear infinite; }
+.dessin { animation: flotte 3s ease-in-out infinite alternate; }
+
+@keyframes tombe { to { transform: translate(var(--derive), calc(100vh + 40px)) rotate(540deg); } }
+@keyframes monte { to { transform: translate(var(--derive), calc(-100vh - 40px)); opacity: 0; } }
+@keyframes eclat {
+  0% { opacity: 1; transform: rotate(var(--angle)) translateY(0) scaleY(.3); }
+  100% { opacity: 0; transform: rotate(var(--angle)) translateY(-90px) scaleY(1); }
+}
+@keyframes fondu { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(-12px) scale(.96); } }
+@keyframes brille { to { background-position: -200% 0; } }
+@keyframes flotte { to { transform: translateY(-5px) rotate(4deg); } }
+
+/* Pour les personnes que les animations gênent : les couleurs et le message restent. */
+@media (prefers-reduced-motion: reduce) {
+  .decor { display: none; }
+  .banniere, .voeu, .dessin { animation: none; }
+}

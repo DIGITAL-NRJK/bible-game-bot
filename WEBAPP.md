@@ -20,6 +20,9 @@ Dans `/admin`, la liste des joueurs montre leur groupe (modifiable), se filtre p
 
 Pour écarter quelqu'un sans changer le lien du groupe : supprimer son compte, puis activer « Valider les nouveaux » sur le lien. Chaque arrivée attend alors l'accord d'un responsable, qui doit vérifier qui se cache derrière le pseudo.
 
+## Thèmes de fête
+Dans `/admin`, « Thème de fête » : Nouvel An, Pâques, Pentecôte, Noël ou aucun. Toucher un thème l'affiche en aperçu sur cet appareil ; le bouton l'active pour tout le monde (les appareils déjà ouverts le voient au prochain chargement). Rien ne s'active ni ne s'éteint tout seul. Décor dans `apps/web/src/Fete.tsx` et `fete.css` ; les animations sont coupées pour qui les a réduites sur son appareil.
+
 ## Récupération de compte
 Un joueur crée un code personnel (haché en base, à usage unique, remplacé à chaque utilisation). Il permet de retrouver le compte sur un autre appareil et déconnecte les anciens. Un responsable peut en créer un pour un joueur qui n'en a pas.
 
