@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api } from "./client";
+import { api, auth } from "./client";
 import { Illustration } from "./Illustration";
 import { Partie } from "./Partie";
 import { Plateau } from "./Plateau";
 import { Bouton, Carte, Erreur, Titre } from "./ui";
 
-interface Categorie { slug: string; nom: string; testament: "ancien" | "nouveau" }
+interface Categorie { slug: string; nom: string; testament: "ancien" | "nouveau"; jouable: boolean }
 interface Defi {
   id: string;
   statut: "en_attente" | "accepte" | "refuse" | "expire" | "termine";
@@ -76,13 +76,13 @@ function useAction() {
 const CARTE_THEME =
   "group overflow-hidden rounded-2xl border border-[#a28a58] bg-panneau text-left shadow-[0_6px_15px_#0005] transition hover:-translate-y-0.5 hover:border-or focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-or active:scale-[.985]";
 
-function CarteTheme({ theme, nom, choisir }: { theme: string; nom: string; choisir: () => void }) {
+function CarteTheme({ theme, nom, choisir, vide }: { theme: string; nom: string; choisir: () => void; vide?: boolean }) {
   return (
-    <button onClick={choisir} className={`${CARTE_THEME} flex flex-col`}>
+    <button onClick={choisir} disabled={vide} className={`${CARTE_THEME} flex flex-col disabled:pointer-events-none disabled:opacity-60`}>
       <Illustration theme={theme} className="aspect-video w-full" />
       <span className="flex flex-1 flex-col justify-between gap-2 p-2.5">
         <span className="font-bold leading-tight">{nom}</span>
-        <span aria-hidden className="rounded-lg bg-or py-1.5 text-center text-sm font-bold text-encre">Jouer →</span>
+        <span aria-hidden className="rounded-lg bg-or py-1.5 text-center text-sm font-bold text-encre">{vide ? "Bientôt" : "Jouer →"}</span>
       </span>
     </button>
   );
@@ -144,10 +144,10 @@ function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: stri
             <Titre>{nom}</Titre>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <CarteTheme theme={testament} nom={testament === "ancien" ? "Tout l'Ancien" : "Tout le Nouveau"} choisir={choisir(testament, nom)} />
-              {/* Les questions « diverses » se jouent avec tout le testament. */}
               {categories
-                .filter((c) => c.testament === testament && !c.slug.endsWith("-divers"))
-                .map((c) => <CarteTheme key={c.slug} theme={c.slug} nom={c.nom} choisir={choisir(c.slug, c.nom)} />)}
+                .filter((c) => c.testament === testament)
+                // Sous le titre du testament, « Divers » suffit sur la carte.
+                .map((c) => <CarteTheme key={c.slug} theme={c.slug} nom={c.slug.endsWith("-divers") ? "Divers" : c.nom} choisir={choisir(c.slug, c.nom)} vide={!c.jouable} />)}
             </div>
           </section>
         );
@@ -253,6 +253,15 @@ function Classement({ categories }: { categories: Categorie[] }) {
   const [theme, setTheme] = useState("tout");
   const [rangs, setRangs] = useState<Rang[] | null>(null);
   const { erreur, agir } = useAction();
+  // Ce qui peut expliquer qu'on ne se voie pas dans le tableau.
+  const admin = (auth.useSession().data?.user as { role?: string } | undefined)?.role === "admin";
+  const [masque, setMasque] = useState(false);
+  useEffect(() => void api<{ dans_classements: boolean }>("/jeu/preferences").then((p) => setMasque(!p.dans_classements), () => {}), []);
+  const absence = admin
+    ? "Le compte administrateur n'apparaît jamais dans les classements. Pour y figurer, quitte ce compte et entre comme joueur avec un lien de groupe."
+    : masque
+      ? "Tu n'apparais pas : « J'apparais dans les classements » est décoché dans les Réglages."
+      : "";
   useEffect(() => void agir(async () => setRangs(await api<Rang[]>(`/jeu/classement?periode=${periode}&theme=${theme}`))), [agir, periode, theme]);
 
   return (
@@ -263,7 +272,12 @@ function Classement({ categories }: { categories: Categorie[] }) {
       </Liste>
       <Liste etiquette="Catégorie" value={theme} onChange={(e) => setTheme(e.target.value)}><Themes categories={categories} /></Liste>
       <Erreur message={erreur} />
-      {rangs?.length === 0 && <p className="text-sm">Pas encore de points ici.</p>}
+      {absence && <p className="rounded-xl border border-or/50 bg-case p-3 text-sm text-or-clair">{absence}</p>}
+      {rangs?.length === 0 && (
+        <p className="text-sm">
+          Pas encore de points ici. Ils viennent du quiz solo et des défis (pas du plateau), à chaque bonne réponse{periode === "mois" ? " de ce mois-ci" : ""}.
+        </p>
+      )}
       <ol className="space-y-1">
         {rangs?.map((l) => (
           <li key={`${l.rang}-${l.pseudo}`} className={`flex items-center gap-3 rounded-xl border-b border-white/10 px-2 py-2 ${l.moi ? "bg-or font-bold text-encre" : ""}`}>

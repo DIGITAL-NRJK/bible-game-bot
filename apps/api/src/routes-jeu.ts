@@ -1,3 +1,4 @@
+import { TYPES_QUIZ } from "@quiz/game";
 import { Hono, type Context } from "hono";
 import type { Pool } from "pg";
 import type { creerAuth } from "./auth";
@@ -26,7 +27,16 @@ jeu.use(async (c, next) => {
   await next();
 });
 
-jeu.get("/themes", async (c) => c.json((await c.var.pool.query(`select slug, nom, testament from categories order by id`)).rows));
+// « jouable » : au moins une question pour le quiz solo et les défis.
+jeu.get("/themes", async (c) => {
+  const { rows } = await c.var.pool.query(
+    `select slug, nom, testament,
+       exists (select 1 from questions q where q.categorie_id = c.id and q.statut = 'publie' and q.type_jeu = any($1)) as jouable
+     from categories c order by id`,
+    [TYPES_QUIZ],
+  );
+  return c.json(rows);
+});
 
 jeu.post("/parties", async (c) => {
   const { theme, niveau } = await corps(c);

@@ -35,6 +35,29 @@ const DESSINS: Record<string, { fond: [string, string]; motif: ReactNode }> = {
       </>
     ),
   },
+  "ancien-divers": {
+    fond: ["#7a6232", "#1f2433"],
+    motif: (
+      <>
+        <path d="M46 24h60v46H46Z" fill="#e8d6ae" />
+        <path d="M58 36h36M58 46h36M58 56h24" stroke="#7a6232" strokeWidth="3" strokeLinecap="round" />
+        <g fill={OR}><rect x="38" y="18" width="12" height="58" rx="6" /><rect x="102" y="18" width="12" height="58" rx="6" /></g>
+        <path d="M132 20v12M126 26h12M26 60v10M21 65h10" {...trait} stroke={OR} />
+      </>
+    ),
+  },
+  "nouveau-divers": {
+    fond: ["#35708a", "#231d3f"],
+    motif: (
+      <>
+        <path d="M38 58c0 12 18 18 40 18s36-8 38-16l18-14-22 4c-8-6-20-8-34-8-24 0-40 6-40 16Z" fill={CREME} />
+        <path d="M38 54c-16-2-16 20 4 16" {...trait} />
+        <ellipse cx="74" cy="52" rx="14" ry="4" fill="#35708a" />
+        <path d="M134 14c4 10 10 14 10 22a10 10 0 0 1-20 0c0-8 6-12 10-22Z" fill={OR} />
+        <path d="M28 20v12M22 26h12" {...trait} stroke={OR} />
+      </>
+    ),
+  },
   pentateuque: {
     fond: ["#2c7a7b", "#172c44"],
     motif: (
