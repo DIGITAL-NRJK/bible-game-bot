@@ -83,7 +83,8 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
   if (etat.fini) {
     return (
       <Carte titre="Partie terminée">
-        <p className="text-center text-3xl font-extrabold">{etat.points} points</p>
+        <p className="text-center text-6xl" aria-hidden>🏆</p>
+        <p className="text-center text-4xl font-extrabold text-or">{etat.points} points</p>
         <p className="text-center text-sm">{etat.bonnes} bonnes réponses sur {etat.total}</p>
         <Bouton onClick={quitter}>Continuer</Bouton>
       </Carte>
@@ -98,9 +99,12 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
 
   return (
     <Carte titre={`Question ${etat.position + 1} sur ${etat.total}`}>
-      {!correction && <p className="text-right text-sm font-bold" aria-live="off">⏱ {secondes} s</p>}
-      {q.type === "memorisation" && <p className="text-sm text-slate-500">{q.reference} : écris les mots qui manquent.</p>}
-      <p className="font-medium">{q.enonce}</p>
+      <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-[#33415a]">
+        <div className="h-full bg-or transition-all" style={{ width: `${((etat.position + (correction ? 1 : 0)) / etat.total) * 100}%` }} />
+      </div>
+      {!correction && <p className="text-right text-sm font-bold text-or" aria-live="off">⏱ {secondes} s</p>}
+      {q.type === "memorisation" && <p className="text-sm text-doux">{q.reference} : écris les mots qui manquent.</p>}
+      <p className="text-xl font-bold leading-snug">{q.enonce}</p>
       {q.indices && (
         <ul className="list-disc space-y-1 pl-5 text-sm">
           {q.indices.slice(0, indices).map((indice) => <li key={indice}>{indice}</li>)}
@@ -109,16 +113,24 @@ export function Partie({ id, quitter }: { id: string; quitter: () => void }) {
       <Erreur message={erreur} />
       {correction ? (
         <div className="space-y-2" role="status">
-          <p className={`rounded-lg p-3 font-semibold ${correction.juste ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>
+          <p className={`rounded-lg p-3 font-semibold border ${correction.juste ? "border-green-400/50 bg-green-950/60 text-green-100" : "border-red-400/50 bg-red-950/60 text-red-100"}`}>
             {correction.juste ? `Bravo ! +${correction.points} points` : `${correction.a_temps ? "Raté." : "Temps écoulé."} Réponse : ${correction.bonne_reponse}`}
           </p>
           {correction.reference && <p className="text-sm">📖 {correction.reference}</p>}
           {correction.contexte && <p className="text-sm">{correction.contexte}</p>}
-          {correction.lien && <a href={correction.lien} target="_blank" rel="noreferrer" className="text-sm text-indigo-700 underline">Lire le passage</a>}
+          {correction.lien && <a href={correction.lien} target="_blank" rel="noreferrer" className="text-sm text-or underline">{correction.lien.startsWith("https://www.gotquestions.org/") ? "Pour aller plus loin (GotQuestions)" : "Lire le passage"}</a>}
           <Bouton onClick={() => void suivante()}>{correction.fini ? "Voir le résultat" : "Question suivante"}</Bouton>
         </div>
       ) : q.choix ? (
-        q.choix.map((choix) => <Bouton key={`${etat.position}-${choix}`} onClick={() => void repondre(choix)}>{choix}</Bouton>)
+        q.choix.map((choix) => (
+          <button
+            key={`${etat.position}-${choix}`}
+            onClick={() => void repondre(choix)}
+            className="block w-full rounded-xl border border-bord bg-case px-3 py-3 text-left transition hover:border-or active:scale-[.985]"
+          >
+            {choix}
+          </button>
+        ))
       ) : (
         <form key={etat.position} onSubmit={taper} className="space-y-3">
           <Champ etiquette="Ta réponse" name="reponse" required autoComplete="off" autoFocus maxLength={500} />

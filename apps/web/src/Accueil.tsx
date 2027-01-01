@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "./client";
+import { Illustration } from "./Illustration";
 import { Partie } from "./Partie";
 import { Plateau } from "./Plateau";
-import { Bouton, Carte, Erreur } from "./ui";
+import { Bouton, Carte, Erreur, Titre } from "./ui";
 
 interface Categorie { slug: string; nom: string; testament: "ancien" | "nouveau" }
 interface Defi {
@@ -26,7 +27,7 @@ type Onglet = keyof typeof ONGLETS;
 const Liste = ({ etiquette, children, ...props }: { etiquette: string; children: ReactNode; name?: string; value?: string; onChange?: (e: { target: { value: string } }) => void }) => (
   <label className="block text-sm font-medium">
     {etiquette}
-    <select {...props} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base">{children}</select>
+    <select {...props} className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme">{children}</select>
   </label>
 );
 
@@ -72,23 +73,86 @@ function useAction() {
   return { erreur, occupe, agir };
 }
 
-function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: string) => void }) {
-  const { erreur, occupe, agir } = useAction();
+const CARTE_THEME =
+  "group overflow-hidden rounded-2xl border border-[#a28a58] bg-panneau text-left shadow-[0_6px_15px_#0005] transition hover:-translate-y-0.5 hover:border-or focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-or active:scale-[.985]";
+
+function CarteTheme({ theme, nom, choisir }: { theme: string; nom: string; choisir: () => void }) {
   return (
-    <Carte titre="Quiz solo">
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          const { theme, niveau } = lire(e);
-          void agir(async () => jouer((await api<{ id: string }>("/jeu/parties", { method: "POST", body: JSON.stringify({ theme, niveau }) })).id));
-        }}
-      >
-        <Liste etiquette="Thème" name="theme"><Themes categories={categories} /></Liste>
-        <Niveaux />
-        <Erreur message={erreur} />
-        <Bouton disabled={occupe}>Commencer (10 questions)</Bouton>
-      </form>
-    </Carte>
+    <button onClick={choisir} className={`${CARTE_THEME} flex flex-col`}>
+      <Illustration theme={theme} className="h-24 w-full" />
+      <span className="flex flex-1 flex-col justify-between gap-2 p-2.5">
+        <span className="font-bold leading-tight">{nom}</span>
+        <span aria-hidden className="rounded-lg bg-or py-1.5 text-center text-sm font-bold text-encre">Jouer →</span>
+      </span>
+    </button>
+  );
+}
+
+function Solo({ categories, jouer }: { categories: Categorie[]; jouer: (id: string) => void }) {
+  const [choisi, setChoisi] = useState<{ theme: string; nom: string } | null>(null);
+  const { erreur, occupe, agir } = useAction();
+  const choisir = (theme: string, nom: string) => () => {
+    setChoisi({ theme, nom });
+    window.scrollTo({ top: 0 });
+  };
+
+  if (choisi) {
+    return (
+      <div className="space-y-3">
+        <button onClick={() => setChoisi(null)} className="text-sm text-doux">← Retour</button>
+        <section className="overflow-hidden rounded-2xl border border-[#a28a58] bg-panneau">
+          <Illustration theme={choisi.theme} className="h-40 w-full" />
+          <div className="space-y-3 p-4">
+            <h2 className="text-2xl font-extrabold">{choisi.nom}</h2>
+            <p className="text-sm text-doux">Jusqu'à 10 questions. Choisis ton niveau.</p>
+            <Erreur message={erreur} />
+            {NIVEAUX.map((niveau, i) => (
+              <Bouton
+                key={niveau}
+                disabled={occupe}
+                onClick={() =>
+                  void agir(async () =>
+                    jouer((await api<{ id: string }>("/jeu/parties", { method: "POST", body: JSON.stringify({ theme: choisi.theme, niveau: i + 1 }) })).id),
+                  )
+                }
+              >
+                {niveau} {"★".repeat(i + 1)}
+              </Bouton>
+            ))}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <button onClick={choisir("tout", "Toute la Bible")} className={`${CARTE_THEME} relative block w-full`}>
+        <Illustration theme="tout" className="h-48 w-full" />
+        <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-[#101b2d] to-transparent p-3 pt-10">
+          <span>
+            <span className="block text-2xl font-black uppercase tracking-tight text-or-clair">Toute la Bible</span>
+            <span className="block text-sm">Quiz solo, 10 questions</span>
+          </span>
+          <span aria-hidden className="rounded-lg bg-or px-3 py-2 text-sm font-bold text-encre">Jouer →</span>
+        </span>
+      </button>
+      {(["ancien", "nouveau"] as const).map((testament) => {
+        const nom = testament === "ancien" ? "Ancien Testament" : "Nouveau Testament";
+        return (
+          <section key={testament}>
+            <Titre>{nom}</Titre>
+            <div className="grid grid-cols-2 gap-3">
+              <CarteTheme theme={testament} nom={testament === "ancien" ? "Tout l'Ancien" : "Tout le Nouveau"} choisir={choisir(testament, nom)} />
+              {/* Les questions « diverses » se jouent avec tout le testament. */}
+              {categories
+                .filter((c) => c.testament === testament && !c.slug.endsWith("-divers"))
+                .map((c) => <CarteTheme key={c.slug} theme={c.slug} nom={c.nom} choisir={choisir(c.slug, c.nom)} />)}
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -121,19 +185,19 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
 
   return (
     <>
-      <Carte titre="Mes défis">
+      <Carte titre="Mes défis" ton="violet">
         <Erreur message={erreur} />
         {defis.length === 0 && <p className="text-sm">Aucun défi pour le moment.</p>}
         <ul className="space-y-3">
           {defis.map((d) => (
-            <li key={d.id} className="space-y-2 border-b border-slate-200 pb-3 text-sm last:border-0">
-              <p className="font-bold">{d.adversaire}</p>
-              <p className="text-slate-500">{nomTheme(d.theme)}, {NIVEAUX[d.niveau - 1]}</p>
-              <p>{etat(d)}</p>
+            <li key={d.id} className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-sm">
+              <p className="text-base font-bold">⚔️ {d.adversaire}</p>
+              <p className="text-doux">{nomTheme(d.theme)}, {NIVEAUX[d.niveau - 1]}</p>
+              <p className="font-semibold text-or-clair">{etat(d)}</p>
               {d.statut === "en_attente" && !d.envoye && (
                 <div className="flex gap-2">
                   <Bouton disabled={occupe} onClick={() => void agir(async () => { await poster(`${d.id}/accepter`); await charger(); })}>Accepter</Bouton>
-                  <Bouton disabled={occupe} onClick={() => void agir(async () => { await poster(`${d.id}/refuser`); await charger(); })}>Refuser</Bouton>
+                  <Bouton secondaire disabled={occupe} onClick={() => void agir(async () => { await poster(`${d.id}/refuser`); await charger(); })}>Refuser</Bouton>
                 </div>
               )}
               {d.statut === "accepte" && !d.joue && (
@@ -171,7 +235,7 @@ function Defis({ categories, jouer }: { categories: Categorie[]; jouer: (id: str
         {envoye && (
           // Le message s'ouvre dans WhatsApp : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
           <a
-            className="block text-center text-sm text-indigo-700 underline"
+            className="block text-center text-sm text-or underline"
             target="_blank"
             rel="noreferrer"
             href={`https://wa.me/?text=${encodeURIComponent(`Je t'ai lancé un défi sur le Quiz biblique ! ${window.location.origin}`)}`}
@@ -192,7 +256,7 @@ function Classement({ categories }: { categories: Categorie[] }) {
   useEffect(() => void agir(async () => setRangs(await api<Rang[]>(`/jeu/classement?periode=${periode}&theme=${theme}`))), [agir, periode, theme]);
 
   return (
-    <Carte titre="Classement">
+    <Carte titre="🏆 Classement" ton="violet">
       <Liste etiquette="Période" value={periode} onChange={(e) => setPeriode(e.target.value)}>
         <option value="mois">Ce mois-ci</option>
         <option value="tout">Depuis le début</option>
@@ -202,8 +266,8 @@ function Classement({ categories }: { categories: Categorie[] }) {
       {rangs?.length === 0 && <p className="text-sm">Pas encore de points ici.</p>}
       <ol className="space-y-1">
         {rangs?.map((l) => (
-          <li key={`${l.rang}-${l.pseudo}`} className={`flex gap-3 rounded-lg px-2 py-1 ${l.moi ? "bg-indigo-100 font-bold" : ""}`}>
-            <span className="w-8">{l.rang}.</span>
+          <li key={`${l.rang}-${l.pseudo}`} className={`flex items-center gap-3 rounded-xl border-b border-white/10 px-2 py-2 ${l.moi ? "bg-or font-bold text-encre" : ""}`}>
+            <span className={`w-8 font-bold ${l.moi ? "" : "text-or"}`}>#{l.rang}</span>
             <span className="flex-1">{l.pseudo}</span>
             <span>{l.points}</span>
           </li>
@@ -223,7 +287,7 @@ function Reglages() {
     <label className="flex gap-2 text-sm">
       <input
         type="checkbox"
-        className="mt-1"
+        className="mt-1 accent-or"
         checked={reglages[cle]}
         onChange={(e) => {
           const neuf = { ...reglages, [cle]: e.target.checked };
@@ -261,7 +325,7 @@ export function Accueil() {
             key={cle}
             onClick={() => setOnglet(cle)}
             aria-current={cle === onglet ? "page" : undefined}
-            className={`flex-1 rounded-lg px-1 py-2 text-sm font-semibold ${cle === onglet ? "bg-white text-indigo-900" : "bg-indigo-900"}`}
+            className={`flex-1 rounded-full border px-1 py-2 text-sm font-bold ${cle === onglet ? "border-or bg-or text-encre" : "border-bord bg-case text-creme"}`}
           >
             {ONGLETS[cle]}
           </button>

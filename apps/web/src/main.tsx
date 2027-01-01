@@ -16,9 +16,9 @@ function App() {
   const pageDonnees = window.location.pathname.startsWith("/confidentialite");
 
   return (
-    <main className="min-h-screen bg-indigo-950 px-4 py-8 text-white">
+    <main className="min-h-screen px-5 py-6">
       <div className="mx-auto max-w-md space-y-4">
-        <h1 className="text-center text-2xl font-extrabold">📖 Quiz biblique</h1>
+        <h1 className="text-center text-2xl font-black tracking-tight text-or">📖 Quiz biblique</h1>
         {pageDonnees ? (
           <Confidentialite />
         ) : isPending ? (
@@ -34,7 +34,7 @@ function App() {
           )
         ) : session ? (
           <>
-            <p className="text-center text-sm">Bienvenue, {session.user.name} !</p>
+            <p className="text-center text-sm">Bienvenue, <strong className="text-or-clair">{session.user.name}</strong> !</p>
             <Accueil />
           </>
         ) : (

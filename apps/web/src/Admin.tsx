@@ -27,7 +27,7 @@ export function ConnexionAdmin() {
       </Carte>
       <details className="rounded-2xl bg-white/10 p-4 text-sm">
         <summary className="cursor-pointer">Première installation</summary>
-        <form onSubmit={creerPremierAdmin} className="mt-3 space-y-3 rounded-xl bg-white p-4 text-slate-900">
+        <form onSubmit={creerPremierAdmin} className="mt-3 space-y-3 rounded-xl bg-panneau p-4">
           <Champ etiquette="Jeton d'installation" name="jeton" type="password" required autoComplete="off" />
           <Bouton>Créer le premier administrateur</Bouton>
         </form>
@@ -76,16 +76,16 @@ export function ClesAcces() {
   return (
     <Carte titre="Mes clés d'accès">
       {cles.length === 1 && (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-400/50 bg-amber-950/60 p-3 text-sm text-amber-100">
           Ajoute une clé de secours sur un autre appareil ou un autre gestionnaire de mots de passe : sans elle, perdre la
           tienne bloque l'accès.
         </p>
       )}
-      <ul className="divide-y divide-slate-200 text-sm">
+      <ul className="divide-y divide-white/10 text-sm">
         {cles.map((c) => (
           <li key={c.id} className="flex justify-between gap-3 py-2">
             <span>{c.name || "Clé d'accès"} · ajoutée le {new Date(c.createdAt).toLocaleDateString("fr-FR")}</span>
-            {cles.length > 1 && <button onClick={() => retirer(c)} className="text-red-700 underline">Retirer</button>}
+            {cles.length > 1 && <button onClick={() => retirer(c)} className="text-red-300 underline">Retirer</button>}
           </li>
         ))}
       </ul>
@@ -154,22 +154,22 @@ export function Invitations() {
         <Erreur message={erreur} />
       </Carte>
       <Carte titre="Liens d'invitation">
-        {liste.length === 0 && <p className="text-sm text-slate-500">Aucun lien.</p>}
-        <ul className="divide-y divide-slate-200">
+        {liste.length === 0 && <p className="text-sm text-doux">Aucun lien.</p>}
+        <ul className="divide-y divide-white/10">
           {liste.map((i) => (
             <li key={i.id} className="space-y-1 py-3 text-sm">
               <strong>{i.libelle}</strong>
-              <span className="block text-slate-500">
+              <span className="block text-doux">
                 {i.utilisations}/{i.max_utilisations} places{i.revoquee && " · désactivé"}
               </span>
               {i.lien && <span className="block break-all font-mono text-xs">{i.lien}</span>}
               {!i.revoquee && (
-                <span className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-indigo-700 underline">
+                <span className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-or underline">
                   {i.lien && <button onClick={() => copier(i)}>{copie === i.id ? "Copié ✓" : "Copier"}</button>}
                   {i.lien && <a href={whatsapp(i)} target="_blank" rel="noreferrer">WhatsApp</a>}
                   <button onClick={() => changerPlaces(i)}>Places</button>
                   <button onClick={() => remplacer(i)}>Remplacer</button>
-                  <button onClick={() => desactiver(i)} className="text-red-700">Désactiver</button>
+                  <button onClick={() => desactiver(i)} className="text-red-300">Désactiver</button>
                 </span>
               )}
             </li>

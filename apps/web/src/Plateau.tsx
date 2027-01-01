@@ -5,7 +5,7 @@ import { Bouton, Carte, Champ, Erreur } from "./ui";
 
 const NIVEAUX = ["Facile", "Moyen", "Difficile"];
 const CASE: Record<TypeCase, { nom: string; signe: string; fond: string }> = {
-  depart: { nom: "Départ", signe: "🚩", fond: "bg-white" },
+  depart: { nom: "Départ", signe: "🚩", fond: "bg-creme" },
   par_coeur: { nom: "Par cœur", signe: "✍️", fond: "bg-rose-300" },
   ordre: { nom: "Dans l'ordre", signe: "🔢", fond: "bg-amber-300" },
   qui_a_dit: { nom: "Qui a dit ?", signe: "💬", fond: "bg-emerald-300" },
@@ -13,10 +13,10 @@ const CASE: Record<TypeCase, { nom: string; signe: string; fond: string }> = {
   qcm: { nom: "Question", signe: "❓", fond: "bg-violet-300" },
   malus: { nom: "Malus", signe: "⚡", fond: "bg-slate-700" },
   joker: { nom: "Joker", signe: "⭐", fond: "bg-gradient-to-br from-rose-300 via-amber-200 to-sky-300" },
-  boss: { nom: "Boss Final", signe: "👑", fond: "bg-indigo-900 text-amber-300" },
+  boss: { nom: "Boss Final", signe: "👑", fond: "bg-linear-to-br from-or-clair to-or" },
 };
 const THEMES = { theologie: "Théologie", "histoire-eglise": "Histoire de l'Église", "peres-eglise": "Pères de l'Église" };
-const PIONS = ["bg-red-600", "bg-blue-600", "bg-green-600", "bg-yellow-400", "bg-fuchsia-600", "bg-black"];
+const PIONS = ["bg-red-600", "bg-blue-600", "bg-green-600", "bg-yellow-400", "bg-fuchsia-600", "bg-neutral-900"];
 
 // Position de chaque case sur la grille 7 × 7, en spirale vers le centre.
 const SPIRALE = (() => {
@@ -48,12 +48,12 @@ const SITES = [
 function Lecture({ url }: { url: string | null }) {
   const site = SITES.find(([debut]) => url?.startsWith(debut));
   if (!url || !site) return null;
-  return <a href={`${site[0]}${url.slice(site[0].length)}`} target="_blank" rel="noopener noreferrer" className="text-sm underline">{site[1]}</a>;
+  return <a href={`${site[0]}${url.slice(site[0].length)}`} target="_blank" rel="noopener noreferrer" className="text-sm text-or underline">{site[1]}</a>;
 }
 
 function Grille({ vue }: { vue: Vue }) {
   return (
-    <div className="grid aspect-square grid-cols-7 grid-rows-7 gap-1 rounded-2xl bg-slate-900 p-1.5" role="img" aria-label="Plateau en spirale">
+    <div className="grid aspect-square grid-cols-7 grid-rows-7 gap-1 rounded-2xl border border-bord bg-panneau p-1.5" role="img" aria-label="Plateau en spirale">
       {CASES.map((type, i) => {
         const [ligne, colonne] = SPIRALE[i] ?? [2, 2];
         const taille = type === "boss" ? 3 : 1;
@@ -62,7 +62,7 @@ function Grille({ vue }: { vue: Vue }) {
             key={i}
             title={CASE[type].nom}
             style={{ gridRow: `${ligne + 1} / span ${taille}`, gridColumn: `${colonne + 1} / span ${taille}` }}
-            className={`relative flex flex-col items-center justify-center rounded-md text-base ${CASE[type].fond}`}
+            className={`relative flex flex-col items-center justify-center rounded-md text-base text-encre ${CASE[type].fond}`}
           >
             <span className={type === "boss" ? "text-4xl" : ""}>{CASE[type].signe}</span>
             {type === "boss" && <span className="text-xs font-bold">Boss Final</span>}
@@ -88,7 +88,7 @@ function ARanger({ choix, valider }: { choix: string[]; valider: (reponse: strin
       </ol>
       <div className="flex flex-wrap gap-2">
         {choix.filter((x) => !ordre.includes(x)).map((x) => (
-          <button key={x} onClick={() => setOrdre([...ordre, x])} className="rounded-lg border border-indigo-700 px-3 py-2 text-sm font-semibold">{x}</button>
+          <button key={x} onClick={() => setOrdre([...ordre, x])} className="rounded-xl border border-bord bg-case px-3 py-2 text-sm font-semibold hover:border-or">{x}</button>
         ))}
       </div>
       <Bouton disabled={ordre.length !== choix.length} onClick={() => valider(JSON.stringify(ordre))}>Valider</Bouton>
@@ -116,7 +116,7 @@ function Enigme({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
 
   return (
     <div className="space-y-3">
-      {e.genre === "trous" && <p className="text-sm text-slate-500">{e.reference} : écris les mots qui manquent.</p>}
+      {e.genre === "trous" && <p className="text-sm text-doux">{e.reference} : écris les mots qui manquent.</p>}
       <p className="font-medium">{e.enonce}</p>
       {e.indices && (
         <ul className="list-disc pl-5 text-sm">
@@ -124,19 +124,19 @@ function Enigme({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
         </ul>
       )}
       {!aMoi ? (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-doux">
           {vue.phase === "question" ? `${actif.pseudo} répond. Suis bien : tu pourras reprendre la question.` : "Les autres tentent de reprendre la question."}
         </p>
       ) : e.genre === "ordre" ? (
         <ARanger choix={e.choix!} valider={repondre} />
       ) : e.choix ? (
-        e.choix.map((x) => <Bouton key={x} onClick={() => repondre(x)}>{x}</Bouton>)
+        e.choix.map((x) => <Bouton key={x} secondaire onClick={() => repondre(x)}>{x}</Bouton>)
       ) : (
         <form onSubmit={taper} className="space-y-3">
           {e.genre === "verset" ? (
             <label className="block text-sm font-medium">
               Le verset
-              <textarea name="reponse" required rows={5} maxLength={1500} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base" />
+              <textarea name="reponse" required rows={5} maxLength={1500} className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme" />
             </label>
           ) : (
             <Champ etiquette="Ta réponse" name="reponse" required autoComplete="off" maxLength={500} />
@@ -166,7 +166,7 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
   return (
     <Carte titre={titre}>
       {vue.restant_ms !== null && <Chrono key={`${vue.phase}-${vue.tour}`} restant={vue.restant_ms} />}
-      {boss && <p className="text-sm font-bold text-indigo-800">{boss}</p>}
+      {boss && <p className="text-sm font-bold text-or">{boss}</p>}
       {vue.phase === "lancer" &&
         (aMoi ? (
           <Bouton onClick={() => envoyer({ action: "lancer" })}>{actif.case === CASES.length - 1 ? "Affronter le Boss Final" : "Lancer le dé 🎲"}</Bouton>
@@ -175,20 +175,20 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
         ))}
       {vue.phase === "joker" &&
         (aMoi ? (
-          DEFIS.map((d: Defi) => <Bouton key={d} onClick={() => envoyer({ action: "choisir", defi: d })}>{CASE[d].signe} {CASE[d].nom}</Bouton>)
+          DEFIS.map((d: Defi) => <Bouton key={d} secondaire onClick={() => envoyer({ action: "choisir", defi: d })}>{CASE[d].signe} {CASE[d].nom}</Bouton>)
         ) : (
           <p className="text-sm">{actif.pseudo} choisit son défi.</p>
         ))}
       {vue.enigme && (vue.phase === "question" || vue.phase === "vol") && (
         <>
           {vue.defi && !vue.boss && <p className="text-sm font-bold">{CASE[vue.defi].signe} {CASE[vue.defi].nom}</p>}
-          {vue.phase === "vol" && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Raté ! Le premier qui répond juste avance d'une case.</p>}
+          {vue.phase === "vol" && <p className="rounded-xl border border-or/50 bg-case p-2 text-sm text-or-clair">Raté ! Le premier qui répond juste avance d'une case.</p>}
           <Enigme key={vue.enigme.enonce} vue={vue} envoyer={envoyer} />
         </>
       )}
       {vue.correction && (
         <div className="space-y-2" role="status">
-          <p className={`rounded-lg p-3 text-sm font-semibold ${vue.correction.juste ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`}>
+          <p className={`rounded-xl border p-3 text-sm font-semibold ${vue.correction.juste ? "border-emerald-400/50 bg-emerald-950/60 text-emerald-100" : "border-red-400/50 bg-red-950/60 text-red-100"}`}>
             {vue.correction.juste ? "Bravo !" : vue.correction.vol ? `${vue.correction.vol} reprend la question.` : "Raté."} Réponse : {vue.correction.solution}
           </p>
           {vue.correction.reference && <p className="text-sm">📖 {vue.correction.reference}</p>}
@@ -197,7 +197,7 @@ function Tour({ vue, envoyer }: { vue: Vue; envoyer: (m: object) => void }) {
         </div>
       )}
       {vue.phase === "fini" && <p className="text-center text-2xl font-extrabold">👑 {vue.gagnant} gagne !</p>}
-      {vue.journal[0] && <p className="text-xs text-slate-500">{vue.journal[0]}</p>}
+      {vue.journal[0] && <p className="text-xs text-doux">{vue.journal[0]}</p>}
     </Carte>
   );
 }
@@ -254,7 +254,7 @@ function Salle({ code, quitter }: { code: string; quitter: () => void }) {
           <p className="text-center text-sm">Code de la partie</p>
           <p className="text-center font-mono text-3xl font-extrabold tracking-widest">{vue.code}</p>
           <a
-            className="block text-center text-sm text-indigo-700 underline"
+            className="block text-center text-sm text-or underline"
             target="_blank"
             rel="noreferrer"
             href={`https://wa.me/?text=${encodeURIComponent(`Rejoins ma partie sur le Quiz biblique ! Code : ${vue.code} ${location.origin}`)}`}
@@ -274,7 +274,7 @@ function Salle({ code, quitter }: { code: string; quitter: () => void }) {
         </>
       )}
       {vue && (
-        <ul className="space-y-1 rounded-2xl bg-indigo-900 p-3 text-sm">
+        <ul className="space-y-1 rounded-2xl border border-bord bg-panneau p-3 text-sm">
           {vue.joueurs.map((j, n) => (
             <li key={j.id} className="flex items-center gap-2">
               <Pion index={n} />
@@ -324,13 +324,13 @@ export function Plateau() {
       <form onSubmit={(e) => void valider(e)} className="space-y-3">
         <label className="block text-sm font-medium">
           Ton niveau
-          <select name="niveau" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base">
+          <select name="niveau" className="mt-1 w-full rounded-xl border border-bord bg-case px-3 py-2.5 text-base text-creme">
             {NIVEAUX.map((nom, i) => <option key={nom} value={i + 1}>{nom}</option>)}
           </select>
         </label>
         <Bouton name="action" value="creer">Créer une partie</Bouton>
         <Champ etiquette="Ou rejoins avec un code" name="code" maxLength={6} autoComplete="off" />
-        <Bouton name="action" value="rejoindre">Rejoindre</Bouton>
+        <Bouton secondaire name="action" value="rejoindre">Rejoindre</Bouton>
         <Erreur message={erreur} />
       </form>
     </Carte>
