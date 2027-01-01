@@ -30,8 +30,9 @@ async function adminExiste(pool: Pool): Promise<boolean> {
   return resultat.rowCount !== 0;
 }
 
-// Toucher aux clés d'accès demande une identification récente : une session volée ne suffit pas.
+// Toucher aux clés d'accès ou supprimer un compte demande une identification récente : une session volée ne suffit pas.
 const FRAICHEUR_MS = 10 * 60 * 1000;
+export const identificationRecente = (connecteLe: Date | string) => Date.now() - new Date(connecteLe).getTime() <= FRAICHEUR_MS;
 
 export function creerAuth(env: Env, pool: Pool) {
   const url = new URL(env.APP_URL);
@@ -88,7 +89,7 @@ export function creerAuth(env: Env, pool: Pool) {
           if (session.user.role !== "admin") {
             throw new APIError("FORBIDDEN", { message: "Réservé à l'administrateur." });
           }
-          if (Date.now() - new Date(session.session.createdAt).getTime() > FRAICHEUR_MS) {
+          if (!identificationRecente(session.session.createdAt)) {
             throw new APIError("FORBIDDEN", { code: "IDENTIFICATION_ANCIENNE", message: "Confirme d'abord ton identité." });
           }
           if (retrait) {

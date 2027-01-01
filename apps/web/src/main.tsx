@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Accueil } from "./Accueil";
-import { ClesAcces, ConnexionAdmin, Invitations } from "./Admin";
+import { ClesAcces, ConnexionAdmin, Invitations, Participants } from "./Admin";
 import { auth } from "./client";
 import { Confidentialite } from "./Confidentialite";
 import { Entree } from "./Entree";
@@ -30,6 +30,7 @@ function App() {
           responsable ? (
             <>
               <Invitations />
+              <Participants />
               {role === "admin" && <ClesAcces />}
             </>
           ) : (

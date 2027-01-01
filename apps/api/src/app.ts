@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
+import { normaliserPseudo } from "@quiz/game";
 import { Pool } from "pg";
-import { creerAuth } from "./auth";
+import { creerAuth, identificationRecente } from "./auth";
 import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
 import { Refus } from "./jeu";
@@ -54,7 +55,8 @@ app.on(["GET", "POST"], "/auth/*", (c) => c.var.auth.handler(c.req.raw));
 // --- Administration : réservée aux rôles admin et animateur ---
 async function responsable(auth: Variables["auth"], entetes: Headers) {
   const session = await auth.api.getSession({ headers: entetes });
-  return session && ["admin", "animateur"].includes(session.user.role) ? session.user : null;
+  if (!session || !["admin", "animateur"].includes(session.user.role)) return null;
+  return { ...session.user, connecteLe: session.session.createdAt };
 }
 
 // Le code est placé après « # » : le navigateur ne l'envoie pas dans l'adresse demandée au serveur.
@@ -143,6 +145,47 @@ app.delete("/admin/invitations/:id", async (c) => {
   const resultat = await c.var.pool.query(`update invitations set revoquee = true where id = $1`, [id]);
   if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
   await journaliser(c.var.pool, moi.id, "invitation.revoquer", id);
+  return c.json({ ok: true });
+});
+
+// --- Participants : seuls les comptes « joueur » sont visibles et modifiables ici ---
+app.get("/admin/joueurs", async (c) => {
+  if (!(await responsable(c.var.auth, c.req.raw.headers))) return c.json({ erreur: "Accès refusé." }, 403);
+  // « updatedAt » est la date de dernière connexion, celle qui compte pour la suppression après 12 mois.
+  const { rows } = await c.var.pool.query(
+    `select id, case when count(*) over (partition by lower(name)) > 1 then name || ' #' || left(md5(id), 3) else name end as repere,
+       name as pseudo, "createdAt" as arrive_le, "updatedAt" as vu_le
+     from "user" where role = 'joueur' order by lower(name), "createdAt" limit 1000`,
+  );
+  return c.json(rows);
+});
+
+// Corriger un pseudo. « updatedAt » ne bouge pas : ce n'est pas une visite du joueur.
+app.patch("/admin/joueurs/:id", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const corps = (await c.req.json().catch(() => null)) as { pseudo?: unknown } | null;
+  const pseudo = typeof corps?.pseudo === "string" ? normaliserPseudo(corps.pseudo) : null;
+  if (!pseudo) return c.json({ erreur: "Pseudo : 2 à 20 lettres ou chiffres." }, 400);
+  const id = c.req.param("id");
+  const resultat = await c.var.pool.query(`update "user" set name = $2 where id = $1 and role = 'joueur'`, [id, pseudo]);
+  if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
+  await journaliser(c.var.pool, moi.id, "joueur.renommer", id);
+  return c.json({ ok: true });
+});
+
+// Définitif : sessions, parties, défis et points partent avec le compte (« on delete cascade »).
+app.delete("/admin/joueurs/:id", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  if (!identificationRecente(moi.connecteLe)) {
+    return c.json({ code: "IDENTIFICATION_ANCIENNE", erreur: "Confirme d'abord ton identité." }, 403);
+  }
+  const id = c.req.param("id");
+  const resultat = await c.var.pool.query(`delete from "user" where id = $1 and role = 'joueur'`, [id]);
+  if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
+  // Le journal garde l'identifiant, jamais le pseudo du compte effacé.
+  await journaliser(c.var.pool, moi.id, "joueur.supprimer", id);
   return c.json({ ok: true });
 });
 

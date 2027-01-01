@@ -179,3 +179,65 @@ export function Invitations() {
     </>
   );
 }
+
+interface Joueur { id: string; pseudo: string; repere: string; arrive_le: string; vu_le: string }
+
+const jour = (date: string) => new Date(date).toLocaleDateString("fr-FR");
+
+export function Participants() {
+  const [liste, setListe] = useState<Joueur[] | null>(null);
+  const [recherche, setRecherche] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [aConfirmer, setAConfirmer] = useState(false);
+
+  const charger = useCallback(() => api<Joueur[]>("/admin/joueurs").then(setListe, (e: Error) => setErreur(e.message)), []);
+  useEffect(() => void charger(), [charger]);
+
+  async function agir(action: () => Promise<unknown>) {
+    setErreur("");
+    setAConfirmer(false);
+    await action().catch((e: Error & { code?: string }) => {
+      setAConfirmer(e.code === "IDENTIFICATION_ANCIENNE");
+      setErreur(e.code === "IDENTIFICATION_ANCIENNE" ? "Confirme d'abord ton identité, puis recommence." : e.message);
+    });
+    await charger();
+  }
+  async function confirmer() {
+    const resultat = await auth.signIn.passkey();
+    if (resultat?.error) return setErreur("Identité non confirmée.");
+    setAConfirmer(false);
+    setErreur("");
+  }
+  function renommer(j: Joueur) {
+    const pseudo = window.prompt(`Nouveau pseudo pour « ${j.repere} »`, j.pseudo);
+    if (pseudo && pseudo !== j.pseudo) void agir(() => api(`/admin/joueurs/${j.id}`, { method: "PATCH", body: JSON.stringify({ pseudo }) }));
+  }
+  function supprimer(j: Joueur) {
+    if (window.confirm(`Supprimer définitivement « ${j.repere} » ? Ses parties, ses points et ses défis seront effacés.`)) {
+      void agir(() => api(`/admin/joueurs/${j.id}`, { method: "DELETE" }));
+    }
+  }
+
+  const visibles = liste?.filter((j) => j.repere.toLowerCase().includes(recherche.trim().toLowerCase()));
+
+  return (
+    <Carte titre={`Participants${liste ? ` (${liste.length})` : ""}`}>
+      <Champ etiquette="Chercher un pseudo" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+      <Erreur message={erreur} />
+      {aConfirmer && <Bouton onClick={confirmer}>Confirmer mon identité</Bouton>}
+      {visibles?.length === 0 && <p className="text-sm text-doux">Aucun participant.</p>}
+      <ul className="max-h-96 divide-y divide-white/10 overflow-y-auto">
+        {visibles?.map((j) => (
+          <li key={j.id} className="space-y-1 py-3 text-sm">
+            <strong>{j.repere}</strong>
+            <span className="block text-doux">Arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
+            <span className="flex gap-x-4 pt-1 text-or underline">
+              <button onClick={() => renommer(j)}>Renommer</button>
+              <button onClick={() => supprimer(j)} className="text-red-300">Supprimer</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Carte>
+  );
+}

@@ -7,6 +7,9 @@ export const auth = createAuthClient({ plugins: [anonymousClient(), passkeyClien
 export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
   const reponse = await fetch(`/api${chemin}`, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
   const corps = await reponse.json().catch(() => ({}));
-  if (!reponse.ok) throw new Error((corps as { erreur?: string }).erreur ?? "Erreur inattendue.");
+  if (!reponse.ok) {
+    const { erreur, code } = corps as { erreur?: string; code?: string };
+    throw Object.assign(new Error(erreur ?? "Erreur inattendue."), { code });
+  }
   return corps as T;
 }
