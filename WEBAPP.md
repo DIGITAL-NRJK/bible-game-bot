@@ -1,6 +1,6 @@
 # WebApp Quiz biblique
 
-Application privée pour un groupe de jeunes. Socle : connexion et invitations. Les quiz viennent ensuite.
+Application privée pour un groupe de jeunes. Connexion sur invitation, quiz solo, défis entre membres et classements.
 
 ## Dossiers
 - `apps/web` : interface React
@@ -12,13 +12,25 @@ Application privée pour un groupe de jeunes. Socle : connexion et invitations. 
 ## Invitations
 Dans `/admin`, un lien par groupe, sans date de fin, avec un plafond de joueurs modifiable. « Remplacer » coupe un lien qui circule trop sans exclure les inscrits. Changer `BETTER_AUTH_SECRET` oblige à remplacer les liens pour pouvoir les recopier.
 
-## Données personnelles\nPage `/confidentialite`, case d'accord à l'entrée, suppression chaque nuit des joueurs sans connexion depuis 12 mois. L'adresse de contact est le secret `CONTACT_EMAIL` (le dépôt est public).\n\n## Lancer en local
+## Jeu
+- Importer les questions (export CSV de l'ancienne base, à ne jamais mettre dans le dépôt) : `DATABASE_URL=... node db/importer-questions.mjs questions.csv`. Relancer ne crée pas de doublons ; les questions importées sont publiées.
+- Les questions viennent de la table `questions`, au statut `publie`, avec une `categorie_id` pour les classements par catégorie.
+- Le serveur tire, chronomètre et corrige (`apps/api/src/jeu.ts`). La bonne réponse ne part qu'après la réponse.
+- Défi : 10 questions identiques, chacun joue quand il veut, 3 jours pour accepter puis 3 jours pour jouer.
+- Classement : seule la première fois qu'une question est posée dans le mois peut rapporter des points.
+
+## Données personnelles\nPage `/confidentialite`, case d'accord à l'entrée, suppression chaque nuit des joueurs sans connexion depuis 12 mois. L'adresse de contact est le secret `CONTACT_EMAIL` (le dépôt est public).
+
+## Lancer en local
 1. `npm ci`
 2. Copier `apps/api/.dev.vars.example` en `apps/api/.dev.vars` et le remplir (`openssl rand -hex 32` pour les secrets).
 3. `DATABASE_URL=... node db/migrer.mjs`
 4. `npm run build -w @quiz/web && npm run dev -w @quiz/api`, puis ouvrir http://localhost:8787
 
 Tous les contrôles : `DATABASE_URL_TEST=... npm run check` (utiliser une base jetable : les tests l'effacent).
+
+## Mettre à jour un site déjà en ligne
+`DATABASE_URL=... node db/migrer.mjs` **avant** `npm run build -w @quiz/web && npm run deploy -w @quiz/api`.
 
 ## Mise en ligne
 1. Créer un projet Neon (région Europe), puis lancer les migrations avec son adresse.

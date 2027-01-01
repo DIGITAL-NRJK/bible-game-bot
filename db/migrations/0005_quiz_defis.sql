@@ -8,7 +8,10 @@ insert into categories (slug, nom, testament) values
   ('pentateuque', 'Pentateuque', 'ancien'), ('histoire', 'Histoire', 'ancien'),
   ('poesie-sagesse', 'Poésie et sagesse', 'ancien'), ('prophetes', 'Prophètes', 'ancien'),
   ('evangiles', 'Évangiles', 'nouveau'), ('actes', 'Actes', 'nouveau'),
-  ('lettres', 'Lettres', 'nouveau'), ('apocalypse', 'Apocalypse', 'nouveau')
+  ('lettres', 'Lettres', 'nouveau'), ('apocalypse', 'Apocalypse', 'nouveau'),
+  -- Questions qui ne portent pas sur un livre précis.
+  ('ancien-divers', 'Ancien Testament : divers', 'ancien'), ('nouveau-divers', 'Nouveau Testament : divers', 'nouveau'),
+  ('general', 'Général', null)
 on conflict (slug) do nothing;
 
 create table preferences (
