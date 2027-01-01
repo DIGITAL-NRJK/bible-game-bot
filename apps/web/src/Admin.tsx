@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, auth } from "./client";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 
-interface Invitation { id: string; libelle: string; utilisations: number; max_utilisations: number; revoquee: boolean; lien: string | null }
+interface Invitation { id: string; libelle: string; utilisations: number; max_utilisations: number; revoquee: boolean; validation: boolean; lien: string | null }
 
 export function ConnexionAdmin() {
   const [erreur, setErreur] = useState("");
@@ -137,6 +137,9 @@ export function Invitations() {
       void agir(() => api(`/admin/invitations/${i.id}/remplacer`, { method: "POST" }));
     }
   }
+  function valider(i: Invitation) {
+    void agir(() => api(`/admin/invitations/${i.id}/validation`, { method: "PATCH", body: JSON.stringify({ active: !i.validation }) }));
+  }
   function desactiver(i: Invitation) {
     if (window.confirm(`Désactiver définitivement le lien « ${i.libelle} » ?`)) {
       void agir(() => api(`/admin/invitations/${i.id}`, { method: "DELETE" }));
@@ -161,6 +164,7 @@ export function Invitations() {
               <strong>{i.libelle}</strong>
               <span className="block text-doux">
                 {i.utilisations}/{i.max_utilisations} places{i.revoquee && " · désactivé"}
+                {i.validation && !i.revoquee && " · nouveaux à valider"}
               </span>
               {i.lien && <span className="block break-all font-mono text-xs">{i.lien}</span>}
               {!i.revoquee && (
@@ -169,6 +173,7 @@ export function Invitations() {
                   {i.lien && <a href={whatsapp(i)} target="_blank" rel="noreferrer">WhatsApp</a>}
                   <button onClick={() => changerPlaces(i)}>Places</button>
                   <button onClick={() => remplacer(i)}>Remplacer</button>
+                  <button onClick={() => valider(i)}>{i.validation ? "Ne plus valider les nouveaux" : "Valider les nouveaux"}</button>
                   <button onClick={() => desactiver(i)} className="text-red-300">Désactiver</button>
                 </span>
               )}
@@ -180,7 +185,7 @@ export function Invitations() {
   );
 }
 
-interface Joueur { id: string; pseudo: string; repere: string; arrive_le: string; vu_le: string }
+interface Joueur { id: string; pseudo: string; repere: string; arrive_le: string; vu_le: string; en_attente: boolean; groupe: string | null }
 
 const jour = (date: string) => new Date(date).toLocaleDateString("fr-FR");
 
@@ -189,6 +194,7 @@ export function Participants() {
   const [recherche, setRecherche] = useState("");
   const [erreur, setErreur] = useState("");
   const [aConfirmer, setAConfirmer] = useState(false);
+  const [codeDonne, setCodeDonne] = useState<{ pour: string; code: string } | null>(null);
 
   const charger = useCallback(() => api<Joueur[]>("/admin/joueurs").then(setListe, (e: Error) => setErreur(e.message)), []);
   useEffect(() => void charger(), [charger]);
@@ -218,6 +224,15 @@ export function Participants() {
     }
   }
 
+  function refuser(j: Joueur) {
+    if (window.confirm(`Refuser l'arrivée de « ${j.repere} » ?`)) void agir(() => api(`/admin/joueurs/${j.id}`, { method: "DELETE" }));
+  }
+  function donnerCode(j: Joueur) {
+    if (!window.confirm(`Créer un code de récupération pour « ${j.repere} » ? Vérifie d'abord que c'est bien la personne : ce code ouvre son compte.`)) return;
+    setCodeDonne(null);
+    void agir(async () => setCodeDonne({ pour: j.repere, code: (await api<{ code: string }>(`/admin/joueurs/${j.id}/code`, { method: "POST" })).code }));
+  }
+
   const visibles = liste?.filter((j) => j.repere.toLowerCase().includes(recherche.trim().toLowerCase()));
 
   return (
@@ -225,15 +240,32 @@ export function Participants() {
       <Champ etiquette="Chercher un pseudo" type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
       <Erreur message={erreur} />
       {aConfirmer && <Bouton onClick={confirmer}>Confirmer mon identité</Bouton>}
+      {codeDonne && (
+        <p role="status" className="rounded-xl border border-or bg-case p-3 text-sm">
+          Code pour {codeDonne.pour}, à lui remettre en main propre :{" "}
+          <strong className="font-mono text-base text-or-clair select-all">{codeDonne.code}</strong>
+        </p>
+      )}
       {visibles?.length === 0 && <p className="text-sm text-doux">Aucun participant.</p>}
       <ul className="max-h-96 divide-y divide-white/10 overflow-y-auto">
         {visibles?.map((j) => (
           <li key={j.id} className="space-y-1 py-3 text-sm">
             <strong>{j.repere}</strong>
-            <span className="block text-doux">Arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
-            <span className="flex gap-x-4 pt-1 text-or underline">
-              <button onClick={() => renommer(j)}>Renommer</button>
-              <button onClick={() => supprimer(j)} className="text-red-300">Supprimer</button>
+            <span className="block text-doux">{j.groupe ?? "Groupe non noté"} · arrivé le {jour(j.arrive_le)} · vu le {jour(j.vu_le)}</span>
+            {j.en_attente && <span className="block font-bold text-or-clair">En attente de ton accord</span>}
+            <span className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-or underline">
+              {j.en_attente ? (
+                <>
+                  <button onClick={() => void agir(() => api(`/admin/joueurs/${j.id}/accepter`, { method: "POST" }))}>Accepter</button>
+                  <button onClick={() => refuser(j)} className="text-red-300">Refuser</button>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => renommer(j)}>Renommer</button>
+                  <button onClick={() => donnerCode(j)}>Code de récupération</button>
+                  <button onClick={() => supprimer(j)} className="text-red-300">Supprimer</button>
+                </>
+              )}
             </span>
           </li>
         ))}

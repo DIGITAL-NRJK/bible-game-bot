@@ -6,6 +6,7 @@ import { anonymous } from "better-auth/plugins";
 import type { Pool } from "pg";
 import { hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
+import { recuperation } from "./recuperation";
 
 function lirePseudo(entetes: Headers | undefined): string | null {
   try {
@@ -60,12 +61,22 @@ export function creerAuth(env: Env, pool: Pool) {
       additionalFields: {
         role: { type: "string", required: true, defaultValue: "joueur", input: false },
         accordLe: { type: "date", required: false, input: false },
+        invitationId: { type: "string", required: false, input: false },
+        enAttente: { type: "boolean", required: false, defaultValue: false, input: false },
       },
     },
     databaseHooks: {
       user: {
         // Le seul compte anonyme est celui d'un joueur qui vient de cocher la case.
-        create: { before: async (user) => ({ data: "isAnonymous" in user && user.isAnonymous ? { ...user, accordLe: new Date() } : user }) },
+        create: {
+          before: async (user, ctx) => {
+            if (!("isAnonymous" in user && user.isAnonymous)) return { data: user };
+            // Le lien utilisé donne le groupe, et dit si un responsable doit accepter l'arrivée.
+            const code = normaliserCode(ctx?.headers?.get("x-code-invitation") ?? "");
+            const { rows } = await pool.query(`select id, validation from invitations where code_hash = $1`, [await hacher(code)]);
+            return { data: { ...user, accordLe: new Date(), invitationId: rows[0]?.id ?? null, enAttente: rows[0]?.validation ?? false } };
+          },
+        },
       },
       // « updatedAt » sert de date de dernière connexion pour la suppression après 12 mois.
       session: {
@@ -113,6 +124,7 @@ export function creerAuth(env: Env, pool: Pool) {
       }),
     },
     plugins: [
+      recuperation(pool),
       anonymous({ generateName: (ctx) => lirePseudo(ctx.headers)!, disableDeleteAnonymousUser: true }),
       passkey({
         rpID: url.hostname,

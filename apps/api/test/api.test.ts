@@ -197,4 +197,65 @@ describe.skipIf(!url)("API", () => {
     expect((await pool.query(`select id from "user" where id in ('cible', 'autre', 'resp') order by id`)).rows.map((l) => l.id)).toEqual(["autre", "resp"]);
     expect(await (await appeler("/api/auth/get-session", { headers: cible })).json()).toBeNull();
   });
+
+  it("fait attendre les nouveaux d'un lien à valider, sans toucher aux inscrits", async () => {
+    const jeton = "v-chef";
+    await pool.query(`insert into "user" (id, name, email, "emailVerified", role) values ('v-chef', 'Chef', 'v@p.invalid', false, 'admin')`);
+    await pool.query(`insert into session (id, token, "userId", "expiresAt", "updatedAt") values ($1, $1, 'v-chef', now() + interval '1 day', now())`, [jeton]);
+    const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update(jeton).digest("base64");
+    const admin = { cookie: `better-auth.session_token=${encodeURIComponent(`${jeton}.${signature}`)}`, "content-type": "application/json" };
+    const gerer = (chemin: string, method = "GET", corps?: unknown) =>
+      appeler(`/api/admin${chemin}`, { method, headers: admin, body: corps ? JSON.stringify(corps) : undefined });
+    const jeu = (r: Response, chemin: string, method = "GET") => appeler(`/api/jeu${chemin}`, { method, headers: { cookie: cookie(r) } });
+
+    const lien = (await (await gerer("/invitations", "POST", { libelle: "Ados", places: 5 })).json()) as { id: string; code: string };
+    const inscrit = await entrer(lien.code, "Ruth");
+    expect((await jeu(inscrit, "/membres")).status).toBe(200);
+    expect((await gerer(`/invitations/${lien.id}/validation`, "PATCH", { active: true })).status).toBe(200);
+
+    const nouveau = await entrer(lien.code, "Inconnu");
+    expect(nouveau.status).toBe(200);
+    expect((await jeu(nouveau, "/themes")).status).toBe(403);
+    expect((await jeu(nouveau, "/recuperation", "POST")).status).toBe(403);
+    expect((await jeu(inscrit, "/themes")).status).toBe(200);
+    const membres = (await (await jeu(inscrit, "/membres")).json()) as { pseudo: string }[];
+    expect(membres.map((m) => m.pseudo)).not.toContain("Inconnu");
+
+    const liste = (await (await gerer("/joueurs")).json()) as { id: string; pseudo: string; groupe: string; en_attente: boolean }[];
+    expect(liste[0]).toMatchObject({ pseudo: "Inconnu", groupe: "Ados", en_attente: true });
+    expect((await gerer(`/joueurs/${liste[0]!.id}/accepter`, "POST")).status).toBe(200);
+    expect((await jeu(nouveau, "/themes")).status).toBe(200);
+
+    // Supprimer libère la place sur le lien.
+    const places = async () => (await pool.query(`select utilisations from invitations where id = $1`, [lien.id])).rows[0].utilisations;
+    expect(await places()).toBe(2);
+    expect((await gerer(`/joueurs/${liste[0]!.id}`, "DELETE")).status).toBe(200);
+    expect(await places()).toBe(1);
+  });
+
+  it("rend son compte au joueur avec son code, une seule fois", async () => {
+    const pseudo = "Ruth";
+    const { rows } = await pool.query(`select id from "user" where name = $1`, [pseudo]);
+    await pool.query(`insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('ancien-tel', 'ancien-tel', $1, now() + interval '1 day', now())`, [rows[0].id]);
+    const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("ancien-tel").digest("base64");
+    const ancien = { cookie: `better-auth.session_token=${encodeURIComponent(`ancien-tel.${signature}`)}` };
+
+    const { code } = (await (await appeler("/api/jeu/recuperation", { method: "POST", headers: ancien })).json()) as { code: string };
+    expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect((await pool.query(`select "codeRecuperation" from "user" where id = $1`, [rows[0].id])).rows[0].codeRecuperation).not.toContain(code);
+
+    const retrouver = (saisie: string) =>
+      appeler("/api/auth/sign-in/recuperation", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: saisie }) });
+    expect((await retrouver("AAAA-AAAA-AAAA")).status).toBe(403);
+    const r = await retrouver(code.toLowerCase());
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { code: string }).code).not.toBe(code);
+    const moi = await appeler("/api/auth/get-session", { headers: { cookie: cookie(r) } });
+    const vu = await moi.json();
+    expect(vu).toMatchObject({ user: { id: rows[0].id, name: pseudo } });
+    expect(JSON.stringify(vu)).not.toContain("codeRecuperation");
+    // L'ancien appareil est déconnecté et le code utilisé ne vaut plus rien.
+    expect(await (await appeler("/api/auth/get-session", { headers: ancien })).json()).toBeNull();
+    expect((await retrouver(code)).status).toBe(403);
+  });
 });

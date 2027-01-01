@@ -25,7 +25,8 @@ export function Confidentialite() {
           <li>Ton pseudo, pour t'afficher dans le jeu. Ne mets pas ton nom de famille.</li>
           <li>La date à laquelle tu as donné ton accord.</li>
           <li>Tes parties, tes points, tes défis et tes réglages de jeu.</li>
-          <li>Le nombre de places utilisées sur chaque lien de groupe.</li>
+          <li>Le groupe dont tu as utilisé le lien, et le nombre de places utilisées sur chaque lien.</li>
+          <li>Si tu en crées un, une empreinte illisible de ton code de récupération (jamais le code lui-même).</li>
           <li>Ton adresse IP et ton type de navigateur, pour la sécurité de la connexion.</li>
           <li>Un cookie de connexion (6 mois), pour te reconnaître quand tu reviens.</li>
         </ul>

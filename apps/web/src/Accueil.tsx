@@ -3,6 +3,7 @@ import { api, auth } from "./client";
 import { Illustration } from "./Illustration";
 import { Partie } from "./Partie";
 import { Plateau } from "./Plateau";
+import { MonCode } from "./Recuperation";
 import { Bouton, Carte, Erreur, Titre } from "./ui";
 
 interface Categorie { slug: string; nom: string; testament: "ancien" | "nouveau"; jouable: boolean }
@@ -341,6 +342,7 @@ function Reglages() {
       {case_("recoit_defis", "Les autres membres peuvent me défier")}
       {case_("dans_classements", "J'apparais dans les classements")}
       <Erreur message={erreur} />
+      <MonCode />
     </Carte>
   );
 }

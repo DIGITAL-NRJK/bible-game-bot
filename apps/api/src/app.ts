@@ -5,7 +5,8 @@ import { Pool } from "pg";
 import { creerAuth, identificationRecente } from "./auth";
 import { chiffrer, dechiffrer, genererCode, hacher, normaliserCode } from "./codes";
 import type { Env } from "./env";
-import { Refus } from "./jeu";
+import { Refus, transaction } from "./jeu";
+import { nouveauCodeRecuperation } from "./recuperation";
 import { connecterPlateau, plateau } from "./routes-plateau";
 import { jeu } from "./routes-jeu";
 
@@ -27,7 +28,8 @@ app.use(async (c, next) => {
 
 app.use(async (c, next) => {
   const ip = c.req.header("cf-connecting-ip") ?? "local";
-  const limiteur = c.req.path.endsWith("/sign-in/anonymous") ? c.env.LIMITE_CODE : c.env.LIMITE_AUTH;
+  const essaiDeCode = ["/sign-in/anonymous", "/sign-in/recuperation"].some((fin) => c.req.path.endsWith(fin));
+  const limiteur = essaiDeCode ? c.env.LIMITE_CODE : c.env.LIMITE_AUTH;
   if (limiteur && !(await limiteur.limit({ key: ip })).success) {
     return c.json({ erreur: "Trop d'essais. Réessaie dans une minute." }, 429);
   }
@@ -76,7 +78,7 @@ async function journaliser(pool: Pool, userId: string, action: string, cible: st
 app.get("/admin/invitations", async (c) => {
   if (!(await responsable(c.var.auth, c.req.raw.headers))) return c.json({ erreur: "Accès refusé." }, 403);
   const { rows } = await c.var.pool.query(
-    `select id, libelle, utilisations, max_utilisations, revoquee, code_chiffre from invitations order by revoquee, cree_le desc limit 100`,
+    `select id, libelle, utilisations, max_utilisations, revoquee, validation, code_chiffre from invitations order by revoquee, cree_le desc limit 100`,
   );
   const liste = await Promise.all(
     rows.map(async ({ code_chiffre, ...invitation }) => {
@@ -121,6 +123,20 @@ app.patch("/admin/invitations/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+// « Valider les nouveaux » : le lien reste le même, chaque arrivée attend l'accord d'un responsable.
+app.patch("/admin/invitations/:id/validation", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const id = c.req.param("id");
+  const corps = (await c.req.json().catch(() => null)) as { active?: unknown } | null;
+  if (!ID.test(id)) return c.json({ erreur: "Introuvable." }, 404);
+  if (typeof corps?.active !== "boolean") return c.json({ erreur: "Réglage illisible." }, 400);
+  const resultat = await c.var.pool.query(`update invitations set validation = $2 where id = $1 and not revoquee`, [id, corps.active]);
+  if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
+  await journaliser(c.var.pool, moi.id, corps.active ? "invitation.validation_activee" : "invitation.validation_coupee", id);
+  return c.json({ ok: true });
+});
+
 // Remplacer un lien qui a trop circulé : l'ancien cesse de marcher, les joueurs inscrits restent.
 app.post("/admin/invitations/:id/remplacer", async (c) => {
   const moi = await responsable(c.var.auth, c.req.raw.headers);
@@ -153,11 +169,36 @@ app.get("/admin/joueurs", async (c) => {
   if (!(await responsable(c.var.auth, c.req.raw.headers))) return c.json({ erreur: "Accès refusé." }, 403);
   // « updatedAt » est la date de dernière connexion, celle qui compte pour la suppression après 12 mois.
   const { rows } = await c.var.pool.query(
-    `select id, case when count(*) over (partition by lower(name)) > 1 then name || ' #' || left(md5(id), 3) else name end as repere,
-       name as pseudo, "createdAt" as arrive_le, "updatedAt" as vu_le
-     from "user" where role = 'joueur' order by lower(name), "createdAt" limit 1000`,
+    `select u.id, case when count(*) over (partition by lower(u.name)) > 1 then u.name || ' #' || left(md5(u.id), 3) else u.name end as repere,
+       u.name as pseudo, u."createdAt" as arrive_le, u."updatedAt" as vu_le, u."enAttente" as en_attente, i.libelle as groupe
+     from "user" u left join invitations i on i.id = u."invitationId"
+     where u.role = 'joueur' order by u."enAttente" desc, lower(u.name), u."createdAt" limit 1000`,
   );
   return c.json(rows);
+});
+
+app.post("/admin/joueurs/:id/accepter", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  const id = c.req.param("id");
+  const resultat = await c.var.pool.query(`update "user" set "enAttente" = false where id = $1 and role = 'joueur' and "enAttente"`, [id]);
+  if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
+  await journaliser(c.var.pool, moi.id, "joueur.accepter", id);
+  return c.json({ ok: true });
+});
+
+// Pour un joueur qui a perdu son accès sans avoir noté de code. Donne accès au compte : identification récente.
+app.post("/admin/joueurs/:id/code", async (c) => {
+  const moi = await responsable(c.var.auth, c.req.raw.headers);
+  if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
+  if (!identificationRecente(moi.connecteLe)) {
+    return c.json({ code: "IDENTIFICATION_ANCIENNE", erreur: "Confirme d'abord ton identité." }, 403);
+  }
+  const id = c.req.param("id");
+  const code = await nouveauCodeRecuperation(c.var.pool, id);
+  if (!code) return c.json({ erreur: "Introuvable." }, 404);
+  await journaliser(c.var.pool, moi.id, "joueur.code", id);
+  return c.json({ code });
 });
 
 // Corriger un pseudo. « updatedAt » ne bouge pas : ce n'est pas une visite du joueur.
@@ -175,15 +216,23 @@ app.patch("/admin/joueurs/:id", async (c) => {
 });
 
 // Définitif : sessions, parties, défis et points partent avec le compte (« on delete cascade »).
+// Refuser une arrivée en attente passe aussi par ici : il n'y a encore rien à perdre.
 app.delete("/admin/joueurs/:id", async (c) => {
   const moi = await responsable(c.var.auth, c.req.raw.headers);
   if (!moi) return c.json({ erreur: "Accès refusé." }, 403);
-  if (!identificationRecente(moi.connecteLe)) {
-    return c.json({ code: "IDENTIFICATION_ANCIENNE", erreur: "Confirme d'abord ton identité." }, 403);
-  }
   const id = c.req.param("id");
-  const resultat = await c.var.pool.query(`delete from "user" where id = $1 and role = 'joueur'`, [id]);
-  if (resultat.rowCount !== 1) return c.json({ erreur: "Introuvable." }, 404);
+  const recente = identificationRecente(moi.connecteLe);
+  const efface = await transaction(c.var.pool, async (db) => {
+    const { rows } = await db.query(`select "enAttente", "invitationId" from "user" where id = $1 and role = 'joueur' for update`, [id]);
+    if (!rows[0]) return "introuvable";
+    if (!rows[0].enAttente && !recente) return "ancienne";
+    await db.query(`delete from "user" where id = $1`, [id]);
+    // La place sur le lien du groupe est libérée.
+    await db.query(`update invitations set utilisations = greatest(utilisations - 1, 0) where id = $1`, [rows[0].invitationId]);
+    return "fait";
+  });
+  if (efface === "introuvable") return c.json({ erreur: "Introuvable." }, 404);
+  if (efface === "ancienne") return c.json({ code: "IDENTIFICATION_ANCIENNE", erreur: "Confirme d'abord ton identité." }, 403);
   // Le journal garde l'identifiant, jamais le pseudo du compte effacé.
   await journaliser(c.var.pool, moi.id, "joueur.supprimer", id);
   return c.json({ ok: true });

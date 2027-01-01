@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import type { Pool } from "pg";
 import type { creerAuth } from "./auth";
 import { classement } from "./classement";
+import { nouveauCodeRecuperation } from "./recuperation";
 import { creerDefi, jouerDefi, listerDefis, repondreDefi } from "./defis";
 import type { Env } from "./env";
 import { creerPartie, niveauValide, Refus, repondre, servirQuestion, themeValide, tirerAuSort, tirerQuestions } from "./jeu";
@@ -23,8 +24,20 @@ export const jeu = new Hono<Liaisons>();
 jeu.use(async (c, next) => {
   const session = await c.var.auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) return c.json({ erreur: "Connecte-toi d'abord." }, 401);
+  if (session.user.enAttente) return c.json({ erreur: "Un responsable doit d'abord accepter ton arrivée." }, 403);
   c.set("moi", session.user.id);
   await next();
+});
+
+jeu.get("/recuperation", async (c) => {
+  const { rows } = await c.var.pool.query(`select "codeRecuperation" is not null as existe from "user" where id = $1`, [c.var.moi]);
+  return c.json(rows[0]);
+});
+
+jeu.post("/recuperation", async (c) => {
+  const code = await nouveauCodeRecuperation(c.var.pool, c.var.moi);
+  if (!code) throw new Refus("Réservé aux joueurs.", 403);
+  return c.json({ code });
 });
 
 // « jouable » : au moins une question pour le quiz solo et les défis.
@@ -64,7 +77,7 @@ jeu.get("/membres", async (c) => {
   const { rows } = await c.var.pool.query(
     `select u.id, case when count(*) over (partition by lower(u.name)) > 1 then u.name || ' #' || left(md5(u.id), 3) else u.name end as pseudo
      from "user" u left join preferences p on p.user_id = u.id
-     where u.id <> $1 and u.role <> 'admin' and coalesce(p.recoit_defis, true)
+     where u.id <> $1 and u.role <> 'admin' and not u."enAttente" and coalesce(p.recoit_defis, true)
      order by lower(u.name) limit 500`,
     [c.var.moi],
   );
