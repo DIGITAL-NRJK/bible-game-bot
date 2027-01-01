@@ -1,5 +1,6 @@
 import { FETES, MESSAGE_FETE_MAX, type Fete, type FeteActive, type ReglageFete, type ReglagesFetes } from "@quiz/game";
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useRef, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from "react";
+import { dessinerVoeux } from "./carte-voeux";
 import { api } from "./client";
 import { Bouton, Carte, Champ, Erreur } from "./ui";
 import "./fete.css";
@@ -148,23 +149,69 @@ const EMOJIS: Record<Active, { avant: string; apres: string; verset: string }> =
   noel: { avant: "🎄⭐", apres: "🎁✨", verset: "👶" },
 };
 
-// Le message s'ouvre dans WhatsApp : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
-// *gras* et _italique_ sont la mise en forme de WhatsApp. « api.whatsapp.com » et non « wa.me », qui peut abîmer les émojis.
-const lienVoeux = (fete: Active) => {
-  const { voeu, verset, reference } = TEXTES[fete];
-  const e = EMOJIS[fete];
-  const message = [
-    `${e.avant} *${voeu()}* ${e.apres}`,
-    `${e.verset} _« ${verset} »_\n📖 ${reference}`,
-    `🎮 Viens jouer au Quiz biblique :\n${window.location.origin}`,
-  ].join("\n\n");
-  return `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
-};
+// L'image porte les vœux ; le texte qui l'accompagne ajoute un lien à toucher.
+const invitation = () => `🎮 Viens jouer au Quiz biblique :\n${window.location.origin}`;
+
+// Le partage passe par le menu du téléphone : l'appli n'y envoie aucun numéro ni aucune donnée d'elle-même.
+function PartageVoeux({ fete, message, banniere }: { fete: Active; message: string; banniere: RefObject<HTMLDivElement | null> }) {
+  const [image, setImage] = useState<File | null>(null);
+  const [note, setNote] = useState("");
+
+  // L'image est prête avant le clic : Safari refuse d'ouvrir le partage après une attente.
+  useEffect(() => {
+    let perimee = false;
+    setImage(null);
+    setNote("");
+    const { voeu, verset, reference } = TEXTES[fete];
+    const emojis = `${EMOJIS[fete].avant} ${EMOJIS[fete].apres}`;
+    // Une image d'attente : les couleurs du thème sont posées par la page juste après la bannière.
+    requestAnimationFrame(() => {
+      if (perimee || !banniere.current) return;
+      void dessinerVoeux(banniere.current, { emojis, voeu: voeu(), verset, reference, annonce: message }).then(
+        (fichier) => !perimee && setImage(fichier),
+        () => !perimee && setNote("Image impossible à créer sur cet appareil."),
+      );
+    });
+    return () => void (perimee = true);
+  }, [fete, message, banniere]);
+
+  async function partager() {
+    if (!image) return;
+    setNote("");
+    if (navigator.canShare?.({ files: [image] })) {
+      // « AbortError » : la personne a refermé le menu, il n'y a rien à signaler.
+      await navigator.share({ files: [image], text: invitation() }).catch((e: Error) => e.name === "AbortError" || enregistrer(image));
+    } else enregistrer(image);
+  }
+  // Sans partage de fichiers (certains ordinateurs) : l'image est téléchargée, à joindre soi-même.
+  function enregistrer(fichier: File) {
+    const lien = document.createElement("a");
+    lien.href = URL.createObjectURL(fichier);
+    lien.download = fichier.name;
+    lien.click();
+    setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+    setNote("Image enregistrée : ajoute-la dans ta conversation WhatsApp.");
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => void partager()}
+        disabled={!image}
+        className="block w-full rounded-xl bg-[#25d366] px-4 py-3 font-bold text-encre transition hover:brightness-110 active:scale-[.985] disabled:opacity-60"
+      >
+        💬 Partager l'image des vœux
+      </button>
+      {note && <p role="status" className="text-sm">{note}</p>}
+    </>
+  );
+}
 
 // « jouer » n'est fourni qu'à un joueur connecté.
 export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: string; jouer?: () => Promise<void> }) {
   const [erreur, setErreur] = useState("");
   const [occupe, setOccupe] = useState(false);
+  const banniere = useRef<HTMLDivElement>(null);
   if (fete === "aucun") return null;
   const { voeu, verset, reference } = TEXTES[fete];
   async function lancer() {
@@ -174,7 +221,7 @@ export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: st
     setOccupe(false);
   }
   return (
-    <div key={fete} className="banniere mx-auto max-w-xl space-y-3 rounded-2xl border-2 p-4 text-center">
+    <div key={fete} ref={banniere} className="banniere mx-auto max-w-xl space-y-3 rounded-2xl border-2 p-4 text-center">
       <p aria-hidden className="text-2xl">{EMOJIS[fete].avant} {EMOJIS[fete].apres}</p>
       <div className="flex items-center justify-center gap-3">
         <svg aria-hidden viewBox="0 0 64 64" className="dessin h-14 w-14 shrink-0">{DESSINS[fete]}</svg>
@@ -184,9 +231,7 @@ export function BanniereFete({ fete, message, jouer }: { fete: Fete; message: st
       {message && <p className="whitespace-pre-line break-words rounded-xl bg-case px-3 py-2 text-sm font-semibold">📣 {message}</p>}
       <Erreur message={erreur} />
       {jouer && <Bouton disabled={occupe} onClick={() => void lancer()}>{QUIZ[fete]} →</Bouton>}
-      <a href={lienVoeux(fete)} target="_blank" rel="noreferrer" className="block rounded-xl bg-[#25d366] px-4 py-3 font-bold text-encre transition hover:brightness-110 active:scale-[.985]">
-        💬 Partager les vœux sur WhatsApp
-      </a>
+      <PartageVoeux fete={fete} message={message} banniere={banniere} />
     </div>
   );
 }

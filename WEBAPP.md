@@ -25,7 +25,7 @@ Dans `/admin`, « Thème de fête » : Nouvel An, Pâques, Pentecôte, Noël ou 
 
 Pour chaque fête, on peut ajouter une annonce et des dates (heure de Paris). Une programmation passe avant le choix à la main ; deux périodes ne peuvent pas se chevaucher. Sans dates, rien ne s'active ni ne s'éteint tout seul.
 
-La bannière propose le quiz de la fête (jusqu'à 10 questions publiées, tous niveaux, choisies d'après leur référence biblique : voir `PASSAGES_FETE` dans `packages/game/src/fetes.ts`) et un partage des vœux sur WhatsApp. Un score d'au moins 8 sur 10 déclenche feux d'artifice et étoiles, fête ou pas. Décor dans `apps/web/src/Fete.tsx` et `fete.css` ; les animations sont coupées pour qui les a réduites sur son appareil.
+La bannière propose le quiz de la fête (jusqu'à 10 questions publiées, tous niveaux, choisies d'après leur référence biblique : voir `PASSAGES_FETE` dans `packages/game/src/fetes.ts`) et un partage des vœux en image (dessinée dans l'appareil, `carte-voeux.ts`, puis envoyée par le menu de partage du téléphone ; à défaut elle est téléchargée). Un score d'au moins 8 sur 10 déclenche feux d'artifice et étoiles, fête ou pas. Décor dans `apps/web/src/Fete.tsx` et `fete.css` ; les animations sont coupées pour qui les a réduites sur son appareil.
 
 ## Récupération de compte
 Un joueur crée un code personnel (haché en base, à usage unique, remplacé à chaque utilisation). Il permet de retrouver le compte sur un autre appareil et déconnecte les anciens. Un responsable peut en créer un pour un joueur qui n'en a pas.
