@@ -1,1 +1,25 @@
 @import "tailwindcss";
+
+@theme {
+  --color-nuit: #0b1423;
+  --color-panneau: #15253b;
+  --color-case: #1d2b42;
+  --color-bord: #43516a;
+  --color-or: #f5c344;
+  --color-or-clair: #ffe08b;
+  --color-encre: #0b1525;
+  --color-creme: #fff4e3;
+  --color-doux: #b9c4d6;
+}
+
+:root { color-scheme: dark; }
+
+body {
+  min-height: 100vh;
+  color: var(--color-creme);
+  background:
+    radial-gradient(at 42% 0%, #1e3654, transparent 48%),
+    linear-gradient(148deg, #101b2d, var(--color-nuit) 75%);
+  background-attachment: fixed;
+  background-color: var(--color-nuit);
+}
